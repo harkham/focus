@@ -3,7 +3,7 @@ import { h, formatLong, focusTarget } from '../ui.js';
 import { icon } from '../icons.js';
 import { store, streak, dayKey } from '../store.js';
 import { EXERCISES } from '../exercises/index.js';
-import { PLAN } from './seance.js';
+import { planFor, planMinutes } from './seance.js';
 
 function greeting() {
   const hr = new Date().getHours();
@@ -22,7 +22,8 @@ export function homeScreen(root) {
   const days = streak();
   // Avancement de la séance du jour, exercice par exercice : blocs faits / blocs prévus.
   const seanceRuns = store.sessions.filter(s => s.day === today && s.seance);
-  const steps = PLAN.map(({ ex, blocks }) => ({
+  const plan = planFor(today);
+  const steps = plan.filter(s => !s.warmup).map(({ ex, blocks }) => ({
     ex,
     f: doneToday ? 1 : Math.min(1, seanceRuns.filter(s => s.ex === ex.id).length / blocks),
   }));
@@ -39,7 +40,7 @@ export function homeScreen(root) {
       focusTarget(steps.map(s => ({ id: s.ex.id, f: s.f })), icon(doneToday ? 'check' : 'play', 34), { breathe: !doneToday }),
       h('div', { class: 'daily-text' },
         h('h2', {}, doneToday ? 'Séance faite, bravo' : 'Séance du jour'),
-        h('p', {}, doneToday ? 'Tu peux en refaire une si tu en as envie.' : 'Environ 10 minutes, tout est guidé.'),
+        h('p', {}, doneToday ? 'Tu peux en refaire une si tu en as envie.' : `Environ ${planMinutes(plan)} minutes, tout est guidé.`),
         h('ul', { class: 'daily-steps' }, steps.map(({ ex, f }) =>
           h('li', { class: `t-${ex.id}${f >= 1 ? ' full' : ''}` }, h('i'), ex.title, f >= 1 && icon('check', 16)))))),
 

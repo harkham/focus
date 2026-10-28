@@ -8,7 +8,10 @@ const DEFAULT_SETTINGS = {
   nbackTrialMs: 3000,
   nbackLetters: 'voice', // 'voice' | 'visual'
   calcDuration: 90,
+  seanceBreath: true, // la séance du jour commence par la respiration
   lectureTexts: 2,
+  lectureText: '', // texte collé pour la lecture flash « Mon texte »
+  lecturePos: 0, // mot où reprendre ce texte
   opts: {}, // dernières options choisies, par exercice
 };
 
@@ -21,6 +24,7 @@ function fresh() {
     sessions: [],
     checkins: [],
     seances: [],
+    seanceDraft: null, // séance du jour commencée mais pas finie
   };
 }
 
@@ -35,6 +39,7 @@ function normalize(d) {
     sessions: Array.isArray(d.sessions) ? d.sessions : [],
     checkins: Array.isArray(d.checkins) ? d.checkins : [],
     seances: Array.isArray(d.seances) ? d.seances : [],
+    seanceDraft: d.seanceDraft && typeof d.seanceDraft === 'object' ? d.seanceDraft : null,
   };
 }
 
@@ -100,6 +105,9 @@ export const store = {
 
   get seances() { return data.seances; },
   addSeance(s) { data.seances.push({ at: Date.now(), day: dayKey(), ...s }); save(); },
+
+  get seanceDraft() { return data.seanceDraft; },
+  setSeanceDraft(d) { data.seanceDraft = d; save(); },
 
   exportJSON() { return JSON.stringify(data, null, 2); },
   importJSON(text) {

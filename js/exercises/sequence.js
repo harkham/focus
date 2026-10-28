@@ -49,6 +49,7 @@ export const sequence = {
     return best ? `Record : ${best} ${unit(o)}` : null;
   },
   describeSession: s => `record ${s.score}`,
+  perf: s => s.score,
 
   run(api) {
     return api.opts.type === 'chiffres' ? runDigits(api) : runTiles(api);

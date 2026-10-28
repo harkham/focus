@@ -3,8 +3,12 @@ import { nback } from './nback.js';
 import { sequence } from './sequence.js';
 import { calcul } from './calcul.js';
 import { lecture } from './lecture.js';
+import { gonogo } from './gonogo.js';
+import { stroop } from './stroop.js';
+import { schulte } from './schulte.js';
+import { respiration } from './respiration.js';
 
-export const EXERCISES = [nback, sequence, calcul, lecture];
+export const EXERCISES = [nback, sequence, calcul, lecture, gonogo, stroop, schulte, respiration];
 
 export function describeOpts(ex, opts) {
   return ex.options

@@ -136,18 +136,21 @@ export function segmented(choices, value, onChange) {
 
 // Cible de concentration : un anneau gradué par exercice (de l'extérieur vers le centre),
 // rempli selon l'avancement f entre 0 et 1. `core` : contenu du disque central.
-export function focusTarget(rings, core, { breathe = false } = {}) {
+// `celebrate` : les anneaux se remplissent l'un après l'autre, puis le centre apparaît.
+export function focusTarget(rings, core, { breathe = false, celebrate = false } = {}) {
+  const stagger = celebrate ? 480 : 140;
   const svg = rings.map(({ id, f }, i) => {
     const r = 104 - i * 23;
     const ticks = Math.round(r * 0.6); // graduations à espacement égal sur chaque anneau
     const fill = f > 0
-      ? `<circle class="ring-fill" cx="120" cy="120" r="${r}" pathLength="100" stroke-dasharray="${(f * 100).toFixed(1)} 100" transform="rotate(-90 120 120)" style="animation-delay:${i * 140}ms"/>`
+      ? `<circle class="ring-fill" cx="120" cy="120" r="${r}" pathLength="100" stroke-dasharray="${(f * 100).toFixed(1)} 100" transform="rotate(-90 120 120)" style="animation-delay:${i * stagger}ms"/>`
       : '';
     return `<g class="t-${id}"><circle class="ring-track" cx="120" cy="120" r="${r}" pathLength="${ticks}" stroke-dasharray="0.22 0.78"/>${fill}</g>`;
   }).join('');
   const t = document.createElement('template');
   t.innerHTML = `<svg viewBox="0 0 240 240" aria-hidden="true">${svg}</svg>`;
-  return h('div', { class: 'target' }, t.content.firstChild, h('span', { class: `target-core${breathe ? ' breathe' : ''}` }, core));
+  return h('div', { class: `target${celebrate ? ' celebrate' : ''}` }, t.content.firstChild,
+    h('span', { class: `target-core${breathe ? ' breathe' : ''}`, style: celebrate ? `animation-delay:${rings.length * stagger + 500}ms` : null }, core));
 }
 
 export const field = (label, control) =>

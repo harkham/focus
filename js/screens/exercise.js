@@ -7,12 +7,14 @@ import { runExercise, resultView } from '../runner.js';
 export function exerciseScreen(ex) {
   return (root, { signal }) => {
     let opts = store.getOpts(ex.id, ex.defaults);
+    let status = null;
     intro();
 
     function intro() {
       const key = ex.levelKey(opts);
       const level = store.getLevel(key, ex.defaultLevel(opts));
       const record = ex.record(store.sessions.filter(s => s.levelKey === key), opts);
+      status = h('p', { class: 'start-status', role: 'status' });
       root.replaceChildren(h('div', { class: `screen t-${ex.id}` },
         h('a', { class: 'back', href: '#/' }, icon('back', 20), 'Accueil'),
         h('header', { class: 'ex-hero' },
@@ -42,13 +44,18 @@ export function exerciseScreen(ex) {
           ),
           h('div', {},
             h('ul', { class: 'howto' }, ex.howTo(opts, level).map(t => h('li', {}, fr(t)))),
+            ex.introExtra?.(opts, intro),
             h('button', { type: 'button', class: 'btn btn-ex btn-block btn-lg', onclick: start }, icon('play', 20), 'Commencer'),
+            status,
           ),
         ),
       ));
     }
 
     async function start() {
+      // Certains exercices ont besoin d'une préparation (ex. coller un texte) avant de démarrer.
+      const why = ex.cannotStart?.(opts);
+      if (why) { status.textContent = why; return; }
       const res = await runExercise(ex, root, { opts, signal });
       if (signal.aborted) return;
       if (!res) return intro();

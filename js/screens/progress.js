@@ -1,9 +1,10 @@
-// Progrès : régularité (série, calendrier), courbes par exercice, ressenti, historique.
+// Progrès : régularité (série, calendrier), courbes par exercice, lien ressenti / résultats, historique.
 import { h, formatLong, formatShort, formatTime, formatDuration, plural } from '../ui.js';
 import { store, streak, dayKey, parseDay } from '../store.js';
 import { lineChart, niceTicks } from '../charts.js';
 import { EXERCISES, describeOpts } from '../exercises/index.js';
 import { CHECKIN } from './seance.js';
+import { dayScores, compareBy, MIN_DAYS } from '../bilan.js';
 
 const CHARTS = [
   { key: 'nback:position', ex: 'nback', title: 'N-back en position', sub: 'Niveau le plus haut joué chaque jour', unit: s => `${s.level}-back · ${s.score} %`, y: s => s.level },
@@ -13,7 +14,10 @@ const CHARTS = [
   { key: 'seq:chiffres:normal', ex: 'sequence', title: 'Séquences de chiffres', sub: 'Plus longue suite réussie', unit: s => `${s.score} chiffres`, y: s => s.score },
   { key: 'seq:chiffres:inverse', ex: 'sequence', title: 'Séquences de chiffres à l’envers', sub: 'Plus longue suite réussie', unit: s => `${s.score} chiffres`, y: s => s.score },
   { key: 'calcul', ex: 'calcul', title: 'Calcul mental', sub: 'Score (difficulté × vitesse), meilleur du jour', unit: s => `score ${s.score} · ${s.data?.correct ?? '?'} bonnes`, y: s => s.score },
-  { key: 'lecture', ex: 'lecture', title: 'Lecture flash', sub: 'Vitesse la plus haute lue chaque jour (mots/min)', unit: s => `${s.level} mots/min · ${s.score} % compris`, y: s => s.level },
+  { key: 'lecture', ex: 'lecture', title: 'Lecture flash', sub: 'Vitesse la plus haute lue chaque jour (mots/min)', unit: s => (s.data?.perso ? `${s.level} mots/min, texte perso` : `${s.level} mots/min, ${s.score} % compris`), y: s => s.level },
+  { key: 'gonogo', ex: 'gonogo', title: 'Go / No-Go', sub: 'Rythme le plus rapide joué chaque jour', unit: s => `rythme ${s.level}, ${s.score} %`, y: s => s.level },
+  { key: 'stroop', ex: 'stroop', title: 'Stroop', sub: 'Niveau le plus haut joué chaque jour', unit: s => `niveau ${s.level}, ${s.score} %`, y: s => s.level },
+  { key: 'schulte', ex: 'schulte', title: 'Schulte', sub: 'Nombres trouvés par minute, meilleur du jour', unit: s => `${s.score} nombres/min en ${s.level} × ${s.level}`, y: s => s.score },
 ];
 
 // Meilleure valeur par jour, sur les 60 derniers jours actifs.
@@ -71,6 +75,60 @@ function calendar(sessions, seances) {
     detail);
 }
 
+// Comment formuler chaque question du ressenti, côté bas (1-2) et côté haut (4-5).
+const MOODS = {
+  sommeil: { name: 'Sommeil', low: 'après une mauvaise nuit', high: 'après une bonne nuit' },
+  energie: { name: 'Énergie', low: 'quand tu es à plat', high: 'quand tu te sens en forme' },
+  concentration: { name: 'Concentration', low: 'quand ta concentration est dispersée', high: 'quand ta concentration est bonne' },
+};
+const capFirst = s => s[0].toUpperCase() + s.slice(1);
+
+// Deux points sur une échelle 0-100 : jours notés bas (anneau) et hauts (point plein).
+function dumbbell({ low, high }, mood) {
+  const lo = Math.min(low.mean, high.mean);
+  const hi = Math.max(low.mean, high.mean);
+  const dot = (g, kind, label) => h('div', {
+    class: `db-dot ${kind}`, style: `left:${g.mean}%`, title: `${capFirst(label)} (${plural(g.n, 'jour')}) : ${g.mean} sur 100`,
+  }, h('span', {}, g.mean));
+  return h('div', {
+    class: 'db', role: 'img',
+    'aria-label': `${capFirst(mood.low)} : ${low.mean} sur 100. ${capFirst(mood.high)} : ${high.mean} sur 100.`,
+  },
+    h('div', { class: 'db-track' }),
+    h('div', { class: 'db-mid' }),
+    h('div', { class: 'db-span', style: `left:${lo}%;width:${hi - lo}%` }),
+    dot(low, 'low', mood.low),
+    dot(high, 'high', mood.high));
+}
+
+function bilanCard(sessions, checkins) {
+  const perfOf = Object.fromEntries(EXERCISES.map(e => [e.id, e.perf]));
+  const scores = dayScores(sessions, s => perfOf[s.ex]?.(s) ?? null);
+  const rows = Object.entries(MOODS).map(([key, mood]) => {
+    const cmp = compareBy(checkins, scores, key);
+    if (!cmp.enough) {
+      return h('div', { class: 'db-row' },
+        h('div', { class: 'db-name' }, mood.name),
+        h('p', { class: 'db-text muted' }, `Pas encore assez de jours : ${cmp.low.n} noté${cmp.low.n > 1 ? 's' : ''} 1 ou 2, ${cmp.high.n} noté${cmp.high.n > 1 ? 's' : ''} 4 ou 5. Il en faut ${MIN_DAYS} de chaque.`));
+    }
+    const diff = cmp.high.mean - cmp.low.mean;
+    const text = diff >= 5 ? `${capFirst(mood.high)}, tes résultats sont meilleurs de ${diff} points.`
+      : diff <= -5 ? `Étonnant : ${mood.high}, tes résultats sont moins bons de ${-diff} points.`
+        : 'Pas de différence nette pour l’instant.';
+    return h('div', { class: 'db-row' },
+      h('div', { class: 'db-name' }, mood.name),
+      dumbbell(cmp, mood),
+      h('p', { class: 'db-text' }, text));
+  });
+  return h('div', { class: 'card bilan' },
+    h('p', { class: 'muted small' }, 'Chaque jour reçoit un score de 0 à 100 : tes résultats comparés à tes séances des semaines autour. 50, c’est un jour dans ta moyenne.'),
+    h('div', { class: 'db-legend' },
+      h('span', {}, h('i', { class: 'db-key low' }), 'Jours notés 1 ou 2'),
+      h('span', {}, h('i', { class: 'db-key high' }), 'Jours notés 4 ou 5')),
+    rows,
+    h('p', { class: 'muted small' }, 'C’est une tendance, pas une preuve : plus tu réponds aux trois questions, plus elle est fiable.'));
+}
+
 export function progressScreen(root) {
   const sessions = store.sessions;
   const screen = h('div', { class: 'screen wide' }, h('h1', {}, 'Progrès'));
@@ -98,7 +156,7 @@ export function progressScreen(root) {
     const pts = bestPerDay(sessions.filter(s => s.levelKey === c.key), c.y);
     if (!pts.length) return [];
     const ticks = niceTicks(Math.max(...pts.map(p => p.y)));
-    const tip = p => `${formatShort(parseDay(p.day))} · ${c.unit(p.s)}`;
+    const tip = p => `${formatShort(parseDay(p.day))} : ${c.unit(p.s)}`;
     return [chartCard(c.title, c.sub, lineChart(pts, { ticks, tip }), c.ex)];
   });
   if (charts.length) screen.append(h('h2', { class: 'section-title' }, 'Exercices'), h('div', { class: 'grid-2' }, charts));
@@ -108,11 +166,13 @@ export function progressScreen(root) {
     const cards = CHECKIN.flatMap(q => {
       const pts = sorted.filter(c => c[q.key] != null).map(c => ({ day: c.day, y: c[q.key] }));
       if (!pts.length) return [];
-      const tip = p => `${formatShort(parseDay(p.day))} · ${p.y} / 5`;
+      const tip = p => `${formatShort(parseDay(p.day))} : ${p.y} / 5`;
       return [chartCard(q.label, `De 1 (${q.ends[0].toLowerCase()}) à 5 (${q.ends[1].toLowerCase()})`,
         lineChart(pts, { ticks: [1, 2, 3, 4, 5], tip }))];
     });
-    screen.append(h('h2', { class: 'section-title' }, 'Ressenti'), h('div', { class: 'grid-2' }, cards));
+    screen.append(
+      h('h2', { class: 'section-title' }, 'Ton état et tes résultats'), bilanCard(sessions, store.checkins),
+      h('h2', { class: 'section-title' }, 'Ressenti'), h('div', { class: 'grid-2' }, cards));
   }
 
   const byId = Object.fromEntries(EXERCISES.map(e => [e.id, e]));

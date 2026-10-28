@@ -79,13 +79,54 @@ export function pickTexts(bank, readIds, count) {
     .slice(0, count);
 }
 
+// Début de la phrase qui contient le mot `pos` (pour reprendre une lecture avec du contexte).
+export function sentenceStart(words, pos) {
+  let i = Math.min(pos, words.length) - 1;
+  while (i >= 0 && !/[.!?…][^\p{L}\p{N}]*$/u.test(words[i])) i--;
+  return i + 1;
+}
+
+// Zone de lecture commune aux deux modes : repère central, mot aligné sur sa lettre de fixation.
+function readerUI(body, wpm) {
+  const base = 60000 / wpm;
+  const status = h('p', { class: 'stage-status' });
+  const pre = h('span', { class: 'rd-pre' });
+  const pivot = h('span', { class: 'rd-pivot' });
+  const post = h('span', { class: 'rd-post' });
+  const word = h('div', { class: 'rd-word' }, pre, pivot, post);
+  const frame = h('div', { class: 'rd-frame' }, h('span', { class: 'rd-tick top' }), word, h('span', { class: 'rd-tick bottom' }));
+  const main = h('div', { class: 'rd-main' }, frame);
+  const foot = h('div', { class: 'rd-foot' });
+  body.append(status, main, foot);
+
+  const show = w => {
+    pre.textContent = w.pre;
+    pivot.textContent = w.pivot;
+    post.textContent = w.post;
+    word.style.fontSize = w.scale < 1 ? `${w.scale}em` : '';
+  };
+  const prepare = w => {
+    const c = [...w];
+    const p = pivotIndex(w);
+    const side = Math.max(p, c.length - p - 1) + 0.5;
+    return { pre: c.slice(0, p).join(''), pivot: c[p], post: c.slice(p + 1).join(''), scale: Math.min(1, FIT / side), delay: wordDelay(w, base) };
+  };
+  return { status, main, foot, frame, show, prepare, clear: () => show({ pre: '', pivot: '', post: '', scale: 1 }) };
+}
+
+const wordCount = text => tokenize(text).length;
+const nf = new Intl.NumberFormat('fr-FR');
+
 export const lecture = {
   id: 'lecture',
   icon: 'lecture',
   title: 'Lecture flash',
   subtitle: 'Lire un mot à la fois',
-  options: [],
-  defaults: {},
+  options: [
+    { key: 'source', label: 'Texte', choices: [{ value: 'histoires', label: 'Histoires' }, { value: 'perso', label: 'Mon texte' }] },
+  ],
+  defaults: { source: 'histoires' },
+  seanceOpts: o => ({ ...o, source: 'histoires' }), // la séance mesure la compréhension
   levelKey: () => 'lecture',
   defaultLevel: () => 250,
   levelName: 'Vitesse',
@@ -93,6 +134,14 @@ export const lecture = {
   adjustLevel: stepSpeed,
 
   howTo(o, wpm) {
+    if (o.source === 'perso') {
+      return [
+        'Colle n’importe quel texte ci-dessous : un article, un mail, un chapitre de livre.',
+        `Les mots défilent un par un au centre de l’écran, à ${wpm} mots par minute.`,
+        'Touche l’écran ou appuie sur Espace pour mettre en pause. La lecture reprend au début de la phrase.',
+        'Si tu t’arrêtes en route, tu reprendras au même endroit la prochaine fois.',
+      ];
+    }
     const n = store.settings.lectureTexts;
     return [
       `Les mots d’un court texte apparaissent un par un au centre de l’écran, à ${wpm} mots par minute.`,
@@ -102,139 +151,231 @@ export const lecture = {
     ];
   },
 
+  // Mode « Mon texte » : zone pour coller le texte, avec le nombre de mots et l'endroit de reprise.
+  introExtra(o, refresh) {
+    if (o.source !== 'perso') return null;
+    const info = h('p', { class: 'paste-info' });
+    const setInfo = () => {
+      const n = wordCount(store.settings.lectureText);
+      const pos = store.settings.lecturePos;
+      info.textContent = !n ? 'Aucun texte pour l’instant.'
+        : pos > 0 && pos < n ? `${nf.format(n)} mots. Reprise au mot ${nf.format(pos + 1)}.`
+          : `${nf.format(n)} mots, environ ${Math.max(1, Math.round(n / 250))} min à 250 mots/min.`;
+    };
+    setInfo();
+    const area = h('textarea', {
+      class: 'paste-area', rows: 7, placeholder: 'Colle ton texte ici…', 'aria-label': 'Texte à lire',
+      oninput: e => {
+        store.setSetting('lectureText', e.target.value);
+        store.setSetting('lecturePos', 0);
+        setInfo();
+      },
+    });
+    area.value = store.settings.lectureText;
+    const pos = store.settings.lecturePos;
+    return h('div', { class: 'paste-card' },
+      area,
+      h('div', { class: 'paste-foot' },
+        info,
+        pos > 0 && h('button', { type: 'button', class: 'link-btn', onclick: () => { store.setSetting('lecturePos', 0); refresh(); } }, 'Recommencer au début'),
+        store.settings.lectureText && h('button', {
+          type: 'button', class: 'link-btn', onclick: () => { store.setSetting('lectureText', ''); store.setSetting('lecturePos', 0); refresh(); },
+        }, 'Effacer')));
+  },
+  cannotStart: o => (o.source === 'perso' && !wordCount(store.settings.lectureText) ? 'Colle d’abord un texte à lire.' : null),
+
   record(sessions) {
     const ok = sessions.filter(s => s.score >= 80);
     return ok.length ? `Record : ${Math.max(...ok.map(s => s.level))} mots/min bien compris` : null;
   },
-  describeSession: s => `${s.level} mots/min · ${s.score} %`,
+  describeSession: s => (s.data?.perso ? `${s.level} mots/min, ${nf.format(s.data.words)} mots` : `${s.level} mots/min, ${s.score} %`),
+  // Performance comparable d'un jour à l'autre (pour le bilan) : vitesse pondérée par la compréhension.
+  perf: s => (s.data?.perso ? null : s.level * (s.score / 100)),
 
-  async run({ body, setProgress, setInfo, signal, level: wpm }) {
-    const readIds = store.sessions.filter(s => s.ex === 'lecture').flatMap(s => s.data?.texts ?? []);
-    const texts = pickTexts(TEXTS, readIds, store.settings.lectureTexts);
-    const base = 60000 / wpm;
-    setInfo(`${wpm} mots/min`);
-
-    const status = h('p', { class: 'stage-status' });
-    const pre = h('span', { class: 'rd-pre' });
-    const pivot = h('span', { class: 'rd-pivot' });
-    const post = h('span', { class: 'rd-post' });
-    const word = h('div', { class: 'rd-word' }, pre, pivot, post);
-    const frame = h('div', { class: 'rd-frame' }, h('span', { class: 'rd-tick top' }), word, h('span', { class: 'rd-tick bottom' }));
-    const main = h('div', { class: 'rd-main' }, frame);
-    const foot = h('div', { class: 'rd-foot' });
-    body.append(status, main, foot);
-
-    let onKey = null;
-    document.addEventListener('keydown', e => { if (!e.repeat) onKey?.(e.key); }, { signal });
-
-    const show = w => {
-      pre.textContent = w.pre;
-      pivot.textContent = w.pivot;
-      post.textContent = w.post;
-      word.style.fontSize = w.scale < 1 ? `${w.scale}em` : '';
-    };
-    const clear = () => show({ pre: '', pivot: '', post: '', scale: 1 });
-
-    const prepare = text => tokenize(text).map(w => {
-      const c = [...w];
-      const p = pivotIndex(w);
-      const side = Math.max(p, c.length - p - 1) + 0.5;
-      return { pre: c.slice(0, p).join(''), pivot: c[p], post: c.slice(p + 1).join(''), scale: Math.min(1, FIT / side), delay: wordDelay(w, base) };
-    });
-
-    async function ready(k) {
-      status.textContent = texts.length > 1 ? `${texts[k].title} (texte ${k + 1} sur ${texts.length})` : texts[k].title;
-      main.replaceChildren(frame);
-      clear();
-      if (k === 0) return; // le premier texte démarre directement après « Commencer »
-      const btn = h('button', { type: 'button', class: 'btn btn-primary btn-block btn-lg' }, 'Lire le texte suivant');
-      foot.replaceChildren(btn);
-      await until(signal, done => {
-        btn.onclick = () => done();
-        onKey = key => { if (key === 'Enter' || key === ' ') done(); };
-      });
-      onKey = null;
-      foot.replaceChildren();
-    }
-
-    async function read(k) {
-      const words = prepare(texts[k].text);
-      await countdown(body, signal);
-      status.textContent = '';
-      let t = performance.now();
-      for (let i = 0; i < words.length; i++) {
-        show(words[i]);
-        setProgress((k + i / words.length) / texts.length);
-        t += words[i].delay;
-        await waitUntil(t, signal);
-      }
-      clear();
-      await wait(400, signal);
-      return words.length;
-    }
-
-    async function quiz(k) {
-      const qs = texts[k].questions;
-      let right = 0;
-      for (let j = 0; j < qs.length; j++) {
-        const [q, good, ...bad] = qs[j];
-        const choices = shuffle([good, ...bad]);
-        status.textContent = `Question ${j + 1} sur ${qs.length}`;
-        let pick = null;
-        const btns = choices.map((c, i) => h('button', { type: 'button', class: 'rd-choice', onclick: () => pick?.(i) },
-          h('span', {}, fr(c)), h('kbd', {}, i + 1)));
-        const list = h('div', { class: 'rd-choices' }, btns);
-        main.replaceChildren(h('div', { class: 'rd-quiz' }, h('p', { class: 'rd-q' }, fr(q)), list));
-        const i = await until(signal, done => {
-          pick = done;
-          onKey = key => { const n = Number(key) - 1; if (n >= 0 && n < btns.length) done(n); };
-        });
-        pick = onKey = null;
-        list.classList.add('locked');
-        const ok = choices[i] === good;
-        btns[i].classList.add(ok ? 'good' : 'bad');
-        if (!ok) btns[choices.indexOf(good)].classList.add('right');
-        ok ? sfx.good() : sfx.bad();
-        if (ok) right++;
-        await wait(ok ? 800 : 1800, signal);
-      }
-      setProgress((k + 1) / texts.length);
-      return right;
-    }
-
-    let right = 0, words = 0;
-    for (let k = 0; k < texts.length; k++) {
-      await ready(k);
-      words += await read(k);
-      right += await quiz(k);
-    }
-
-    const total = texts.reduce((a, t) => a + t.questions.length, 0);
-    const score = Math.round((100 * right) / total);
-    const next = score >= 80 ? stepSpeed(wpm, 1) : score < 60 ? stepSpeed(wpm, -1) : wpm;
-    const message = next > wpm
-      ? `Tout compris ou presque : on accélère à ${next} mots/min.`
-      : next < wpm
-        ? `C’était un peu rapide : on ralentit à ${next} mots/min. Mieux vaut comprendre que lire vite.`
-        : score >= 80
-          ? 'Tout compris à la vitesse maximale, impressionnant !'
-          : score < 60
-            ? 'On garde cette vitesse. La concentration se travaille petit à petit.'
-            : `On reste à ${wpm} mots/min pour consolider.`;
-
-    return {
-      level: wpm,
-      nextLevel: next,
-      score,
-      headline: `${right} / ${total}`,
-      headlineSub: 'questions réussies',
-      message,
-      lines: [
-        ['Vitesse', `${wpm} mots/min`],
-        ['Compréhension', `${score} %`],
-        ['Mots lus', words],
-      ],
-      data: { texts: texts.map(t => t.id), right, total, words },
-    };
+  run(api) {
+    return api.opts.source === 'perso' ? runPerso(api) : runStories(api);
   },
 };
+
+// Histoires : lecture sans pause, puis 3 questions par texte ; la vitesse s'adapte à la compréhension.
+async function runStories({ body, setProgress, setInfo, signal, level: wpm }) {
+  const readIds = store.sessions.filter(s => s.ex === 'lecture').flatMap(s => s.data?.texts ?? []);
+  const texts = pickTexts(TEXTS, readIds, store.settings.lectureTexts);
+  setInfo(`${wpm} mots/min`);
+  const ui = readerUI(body, wpm);
+  const { status, main, foot, frame } = ui;
+
+  let onKey = null;
+  document.addEventListener('keydown', e => { if (!e.repeat) onKey?.(e.key); }, { signal });
+
+  async function ready(k) {
+    status.textContent = texts.length > 1 ? `${texts[k].title} (texte ${k + 1} sur ${texts.length})` : texts[k].title;
+    main.replaceChildren(frame);
+    ui.clear();
+    if (k === 0) return; // le premier texte démarre directement après « Commencer »
+    const btn = h('button', { type: 'button', class: 'btn btn-ex btn-block btn-lg' }, 'Lire le texte suivant');
+    foot.replaceChildren(btn);
+    await until(signal, done => {
+      btn.onclick = () => done();
+      onKey = key => { if (key === 'Enter' || key === ' ') done(); };
+    });
+    onKey = null;
+    foot.replaceChildren();
+  }
+
+  async function read(k) {
+    const words = tokenize(texts[k].text).map(ui.prepare);
+    await countdown(body, signal);
+    status.textContent = '';
+    let t = performance.now();
+    for (let i = 0; i < words.length; i++) {
+      ui.show(words[i]);
+      setProgress((k + i / words.length) / texts.length);
+      t += words[i].delay;
+      await waitUntil(t, signal);
+    }
+    ui.clear();
+    await wait(400, signal);
+    return words.length;
+  }
+
+  async function quiz(k) {
+    const qs = texts[k].questions;
+    let right = 0;
+    for (let j = 0; j < qs.length; j++) {
+      const [q, good, ...bad] = qs[j];
+      const choices = shuffle([good, ...bad]);
+      status.textContent = `Question ${j + 1} sur ${qs.length}`;
+      let pick = null;
+      const btns = choices.map((c, i) => h('button', { type: 'button', class: 'rd-choice', onclick: () => pick?.(i) },
+        h('span', {}, fr(c)), h('kbd', {}, i + 1)));
+      const list = h('div', { class: 'rd-choices' }, btns);
+      main.replaceChildren(h('div', { class: 'rd-quiz' }, h('p', { class: 'rd-q' }, fr(q)), list));
+      const i = await until(signal, done => {
+        pick = done;
+        onKey = key => { const n = Number(key) - 1; if (n >= 0 && n < btns.length) done(n); };
+      });
+      pick = onKey = null;
+      list.classList.add('locked');
+      const ok = choices[i] === good;
+      btns[i].classList.add(ok ? 'good' : 'bad');
+      if (!ok) btns[choices.indexOf(good)].classList.add('right');
+      ok ? sfx.good() : sfx.bad();
+      if (ok) right++;
+      await wait(ok ? 800 : 1800, signal);
+    }
+    setProgress((k + 1) / texts.length);
+    return right;
+  }
+
+  let right = 0, words = 0;
+  for (let k = 0; k < texts.length; k++) {
+    await ready(k);
+    words += await read(k);
+    right += await quiz(k);
+  }
+
+  const total = texts.reduce((a, t) => a + t.questions.length, 0);
+  const score = Math.round((100 * right) / total);
+  const next = score >= 80 ? stepSpeed(wpm, 1) : score < 60 ? stepSpeed(wpm, -1) : wpm;
+  const message = next > wpm
+    ? `Tout compris ou presque : on accélère à ${next} mots/min.`
+    : next < wpm
+      ? `C’était un peu rapide : on ralentit à ${next} mots/min. Mieux vaut comprendre que lire vite.`
+      : score >= 80
+        ? 'Tout compris à la vitesse maximale, impressionnant !'
+        : score < 60
+          ? 'On garde cette vitesse. La concentration se travaille petit à petit.'
+          : `On reste à ${wpm} mots/min pour consolider.`;
+
+  return {
+    level: wpm,
+    nextLevel: next,
+    score,
+    headline: `${right} / ${total}`,
+    headlineSub: 'questions réussies',
+    message,
+    lines: [
+      ['Vitesse', `${wpm} mots/min`],
+      ['Compréhension', `${score} %`],
+      ['Mots lus', words],
+    ],
+    data: { texts: texts.map(t => t.id), right, total, words },
+  };
+}
+
+// Mon texte : lecture libre avec pause, la position est gardée si on s'arrête en route.
+async function runPerso({ body, setProgress, setInfo, signal, level: wpm }) {
+  const raw = tokenize(store.settings.lectureText);
+  const saved = store.settings.lecturePos;
+  let pos = saved > 0 && saved < raw.length ? sentenceStart(raw, saved) : 0;
+  const from = pos;
+  setInfo(`${wpm} mots/min`);
+  const ui = readerUI(body, wpm);
+  const cache = []; // mots préparés au fil de la lecture (un long texte peut en compter des milliers)
+  const get = i => (cache[i] ??= ui.prepare(raw[i]));
+  const hint = 'Touche l’écran pour mettre en pause';
+  ui.status.textContent = pos ? `Reprise au mot ${nf.format(pos + 1)} sur ${nf.format(raw.length)}` : hint;
+
+  let reading = false, paused = false;
+  let resume = null;
+  const toggle = () => {
+    if (!reading) return;
+    if (!paused) { paused = true; return; }
+    paused = false;
+    resume?.();
+  };
+  body.addEventListener('pointerdown', e => { e.preventDefault(); toggle(); }, { signal });
+  document.addEventListener('keydown', e => { if (e.key === ' ' && !e.repeat) { e.preventDefault(); toggle(); } }, { signal });
+
+  const started = performance.now();
+  let pausedMs = 0;
+  try {
+    await countdown(body, signal);
+    ui.status.textContent = '';
+    reading = true;
+    let t = performance.now();
+    while (pos < raw.length) {
+      if (paused) {
+        const p0 = performance.now();
+        store.setSetting('lecturePos', pos);
+        ui.status.textContent = 'En pause : touche pour reprendre';
+        body.classList.add('paused');
+        await until(signal, done => { resume = done; });
+        resume = null;
+        body.classList.remove('paused');
+        ui.status.textContent = '';
+        pos = sentenceStart(raw, pos); // on relit la phrase en cours pour garder le fil
+        pausedMs += performance.now() - p0;
+        t = performance.now();
+      }
+      const w = get(pos);
+      ui.show(w);
+      setProgress(pos / raw.length);
+      t += w.delay;
+      await waitUntil(t, signal);
+      pos++;
+      if (pos % 20 === 0) store.setSetting('lecturePos', pos);
+    }
+  } finally {
+    store.setSetting('lecturePos', pos >= raw.length ? 0 : pos);
+  }
+  ui.clear();
+  setProgress(1);
+
+  const read = raw.length - from;
+  const minutes = Math.max(1, Math.round((performance.now() - started - pausedMs) / 60000));
+  return {
+    level: wpm,
+    nextLevel: wpm,
+    score: null,
+    headline: nf.format(read),
+    headlineSub: read > 1 ? 'mots lus' : 'mot lu',
+    message: 'Texte terminé. Colle-en un autre quand tu veux.',
+    lines: [
+      ['Vitesse', `${wpm} mots/min`],
+      ['Temps de lecture', `${minutes} min`],
+    ],
+    data: { perso: true, words: read },
+  };
+}

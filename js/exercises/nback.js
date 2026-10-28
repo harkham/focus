@@ -71,7 +71,8 @@ export const nback = {
     const ok = sessions.filter(s => s.score >= 80);
     return ok.length ? `Meilleur : ${Math.max(...ok.map(s => s.level))}-back réussi` : null;
   },
-  describeSession: s => `${s.level}-back · ${s.score} %`,
+  describeSession: s => `${s.level}-back, ${s.score} %`,
+  perf: s => s.level + s.score / 100,
 
   async run({ body, setProgress, setInfo, signal, opts, level: n }) {
     const dual = opts.mode === 'dual';

@@ -76,6 +76,7 @@ export const calcul = {
     return best ? `Meilleur score : ${best}` : null;
   },
   describeSession: s => `score ${s.score}`,
+  perf: s => s.score,
 
   async run({ body, setProgress, setInfo, signal, level }) {
     const duration = store.settings.calcDuration * 1000;

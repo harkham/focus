@@ -8,6 +8,13 @@ const { randomSequence } = await import('../js/exercises/sequence.js');
 const { LEVELS, MAX_LEVEL, makeQuestion } = await import('../js/exercises/calcul.js');
 const { tokenize, pivotIndex, wordDelay, stepSpeed, pickTexts, SPEEDS } = await import('../js/exercises/lecture.js');
 const { TEXTS } = await import('../js/exercises/textes.js');
+const { sentenceStart } = await import('../js/exercises/lecture.js');
+const gng = await import('../js/exercises/gonogo.js');
+const st = await import('../js/exercises/stroop.js');
+const sc = await import('../js/exercises/schulte.js');
+const { breathCycles, RHYTHMS } = await import('../js/exercises/respiration.js');
+const { sessionRanks, dayScores, compareBy } = await import('../js/bilan.js');
+const { planFor } = await import('../js/screens/seance.js');
 
 test('N-back : exactement le nombre de correspondances demandé', () => {
   for (let n = 1; n <= 6; n++) {
@@ -108,4 +115,91 @@ test('Lecture : banque de textes bien formée', () => {
       assert.ok(!/['"]/.test(q.join('')), `${t.id} : apostrophe droite dans « ${q[0]} »`);
     }
   }
+});
+
+test('Lecture : reprise au début de la phrase en cours', () => {
+  const w = ['Il', 'pleut.', 'Le', 'chat', 'dort.', 'Fin'];
+  assert.equal(sentenceStart(w, 0), 0);
+  assert.equal(sentenceStart(w, 1), 0);
+  assert.equal(sentenceStart(w, 3), 2);
+  assert.equal(sentenceStart(w, 5), 5);
+  assert.equal(sentenceStart(w, 99), 5); // au-delà de la fin : début de la dernière phrase
+});
+
+test('Go / No-Go : un quart de carrés, jamais trois d’affilée, départ par des ronds', () => {
+  for (let k = 0; k < 300; k++) {
+    const t = gng.makeTrials(60, 15);
+    assert.equal(t.length, 60);
+    assert.equal(t.filter(x => x === 'nogo').length, 15);
+    assert.deepEqual(t.slice(0, 3), ['go', 'go', 'go']);
+    for (let i = 2; i < t.length; i++) assert.ok(!(t[i] === 'nogo' && t[i - 1] === 'nogo' && t[i - 2] === 'nogo'));
+  }
+  for (let lv = 1; lv <= gng.MAX_LEVEL; lv++) {
+    const p = gng.pace(lv);
+    assert.ok(p.show >= 250 && p.gap - 150 >= 300, `rythme ${lv} trop rapide`);
+  }
+});
+
+test('Stroop : environ un tiers de mots dans leur couleur, encre jamais répétée', () => {
+  let same = 0, total = 0;
+  for (let k = 0; k < 300; k++) {
+    const t = st.makeTrials(40);
+    for (let i = 0; i < t.length; i++) {
+      assert.ok(t[i].ink >= 0 && t[i].ink < st.COLORS.length && t[i].word >= 0 && t[i].word < st.COLORS.length);
+      if (i) assert.notEqual(t[i].ink, t[i - 1].ink);
+      if (t[i].ink === t[i].word) same++;
+      total++;
+    }
+  }
+  assert.ok(Math.abs(same / total - 1 / 3) < 0.05, `proportion : ${same / total}`);
+  assert.equal(st.DEADLINES.length, st.MAX_LEVEL + 1);
+});
+
+test('Schulte : chaque nombre une seule fois, taille de grille bornée', () => {
+  for (let n = sc.MIN_SIZE; n <= sc.MAX_SIZE; n++) {
+    const g = sc.makeGrid(n);
+    assert.deepEqual([...g].sort((a, b) => a - b), Array.from({ length: n * n }, (_, i) => i + 1));
+  }
+  assert.equal(sc.nextSize(4, 1), 5);
+  assert.equal(sc.nextSize(4, 2), 4);
+  assert.equal(sc.nextSize(4, 3), 3);
+  assert.equal(sc.nextSize(sc.MAX_SIZE, 0.5), sc.MAX_SIZE);
+  assert.equal(sc.nextSize(sc.MIN_SIZE, 9), sc.MIN_SIZE);
+});
+
+test('Respiration : 6 respirations par minute', () => {
+  assert.equal(breathCycles(2, RHYTHMS[55]), 12);
+  assert.equal(breathCycles(1, RHYTHMS[46]), 6);
+});
+
+test('Séance : calcul et lecture flash en alternance, respiration en option', () => {
+  const ids = day => planFor(day, false).map(s => s.ex.id);
+  assert.deepEqual(ids('2026-10-28').slice(0, 2), ['nback', 'sequence']);
+  assert.notEqual(ids('2026-10-28')[2], ids('2026-10-29')[2]);
+  assert.equal(ids('2026-10-28')[2], ids('2026-10-30')[2]);
+  // Le changement d'heure (fin octobre) ne casse pas l'alternance.
+  assert.notEqual(ids('2026-10-25')[2], ids('2026-10-26')[2]);
+  assert.equal(planFor('2026-10-28', true)[0].ex.id, 'respiration');
+  assert.ok(planFor('2026-10-28', true)[0].warmup);
+});
+
+test('Bilan : rang parmi les séances voisines et comparaison des jours bas / hauts', () => {
+  const day = d => `2026-10-${String(d).padStart(2, '0')}`;
+  const at = d => Date.UTC(2026, 9, d);
+  // Les bons jours (pairs) ont de meilleurs scores.
+  const sessions = Array.from({ length: 20 }, (_, i) => ({ levelKey: 'calcul', ex: 'calcul', day: day(i + 1), at: at(i + 1), score: (i % 2 ? 10 : 30) + i % 3 }));
+  const perf = s => s.score;
+  const ranks = sessionRanks(sessions, perf);
+  assert.equal(ranks.size, 20);
+  for (const r of ranks.values()) assert.ok(r >= 0 && r <= 100);
+  const scores = dayScores(sessions, perf);
+  const checkins = sessions.map((s, i) => ({ day: s.day, sommeil: i % 2 ? 1 : 5 }));
+  const cmp = compareBy(checkins, scores, 'sommeil');
+  assert.ok(cmp.enough);
+  assert.equal(cmp.low.n, 10);
+  assert.equal(cmp.high.n, 10);
+  assert.ok(cmp.high.mean > cmp.low.mean + 30, JSON.stringify(cmp));
+  // Une séance sans mesure (respiration, texte perso) est ignorée.
+  assert.equal(sessionRanks([{ levelKey: 'x', at: 0, day: day(1) }], () => null).size, 0);
+  assert.ok(!compareBy([], scores, 'sommeil').enough);
 });

@@ -87,6 +87,12 @@ export function settingsScreen(root) {
         )),
 
       h('div', { class: 'group' },
+        h('div', { class: 'group-title' }, 'Séance du jour'),
+        h('div', { class: 'rows' },
+          row('Commencer par la respiration', 'Durée et rythme se règlent dans l’exercice Respiration', toggle('seanceBreath')),
+        )),
+
+      h('div', { class: 'group' },
         h('div', { class: 'group-title' }, 'N-back'),
         h('div', { class: 'rows' },
           row('Durée d’un tour', 'Plus court = plus difficile', choice('nbackTrialMs', [
@@ -132,7 +138,7 @@ export function settingsScreen(root) {
           h('p', {}, h('strong', {}, 'Android (Chrome) : '), 'menu ⋮, puis « Installer l’application ».'),
           h('p', { class: 'muted' }, 'Une fois installée, elle s’ouvre en plein écran et marche sans connexion.'))),
 
-      h('p', { class: 'muted small center about' }, 'Focus, version 1.2'),
+      h('p', { class: 'muted small center about' }, 'Focus, version 1.3'),
     ));
   }
 }
