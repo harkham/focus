@@ -53,6 +53,8 @@ export const sfx = {
   bad() { tone(196, { dur: 0.22, type: 'triangle', vol: 0.16 }); buzz([30, 40, 30]); },
   tick() { tone(520, { dur: 0.06, vol: 0.06 }); },
   done() { [523, 659, 784].forEach((f, i) => tone(f, { dur: 0.18, delay: i * 0.11 })); },
+  levelUp() { [523, 659, 784, 1047].forEach((f, i) => tone(f, { dur: 0.12, delay: i * 0.07, vol: 0.1 })); buzz([20, 40, 20]); },
+  levelDown() { [523, 415, 330].forEach((f, i) => tone(f, { dur: 0.14, type: 'triangle', delay: i * 0.09, vol: 0.1 })); },
 };
 
 let voice = null;

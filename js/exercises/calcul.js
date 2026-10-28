@@ -2,6 +2,7 @@
 import { h, wait, until, countdown, keypad, keyFromEvent } from '../ui.js';
 import { sfx } from '../audio.js';
 import { store } from '../store.js';
+import { bounded } from '../gauge.js';
 
 export const MAX_LEVEL = 10;
 
@@ -67,7 +68,7 @@ export const calcul = {
     return [
       `Réponds à un maximum de calculs en ${store.settings.calcDuration} secondes.`,
       'La réponse est validée toute seule dès que tu as tapé le bon nombre de chiffres.',
-      '3 bonnes réponses d’affilée : ça devient plus dur. 2 erreurs rapprochées : ça redevient plus simple.',
+      'La jauge en haut monte à chaque bonne réponse et chute à chaque erreur. Pleine : les calculs deviennent plus durs. Vide : ils redeviennent plus simples.',
     ];
   },
 
@@ -79,25 +80,25 @@ export const calcul = {
   perf: s => s.score,
   minutes: () => store.settings.calcDuration / 60 + 0.2,
 
-  async run({ body, setProgress, setInfo, signal, level }) {
+  async run({ body, setProgress, setInfo, signal, level, gauge }) {
     const duration = store.settings.calcDuration * 1000;
-    let lvl = level, maxLvl = level, streak = 0, recent = [];
+    // 3 bonnes réponses depuis le milieu de la jauge : niveau supérieur ; 2 erreurs : niveau inférieur.
+    const g = gauge({ level, step: bounded(1, MAX_LEVEL), size: 6, up: 1, down: 2 });
+    let maxLvl = level;
     let correct = 0, answered = 0, points = 0;
 
-    const levelEl = h('span', { class: 'pill' });
     const countEl = h('span', { class: 'pill' });
     const qEl = h('div', { class: 'calc-q' });
     const aEl = h('div', { class: 'calc-a' });
     let onKey = null;
     const pad = keypad(k => onKey?.(k), { key: 'skip', label: 'Passer' });
-    body.append(h('div', { class: 'calc-top' }, levelEl, countEl), h('div', { class: 'calc-main' }, qEl, aEl), pad);
+    body.append(h('div', { class: 'calc-top' }, countEl), h('div', { class: 'calc-main' }, qEl, aEl), pad);
     document.addEventListener('keydown', e => {
       const k = keyFromEvent(e);
       if (k && k !== 'enter') onKey?.(k);
     }, { signal });
 
     const refresh = () => {
-      levelEl.textContent = `Niveau ${lvl}`;
       countEl.textContent = `✓ ${correct}`;
     };
     refresh();
@@ -120,6 +121,7 @@ export const calcul = {
 
     let prev = null;
     while (!timeUp) {
+      const lvl = g.level;
       const q = makeQuestion(lvl, prev);
       prev = q.text;
       const target = String(q.answer);
@@ -147,25 +149,20 @@ export const calcul = {
       if (outcome === 'ok') {
         correct++;
         points += lvl;
-        streak++;
-        recent.push(true);
+        g.hit();
         aEl.classList.add('good');
         sfx.good();
-        if (streak >= 3 && lvl < MAX_LEVEL) { lvl++; streak = 0; recent = []; levelEl.classList.add('up'); }
         refresh();
         await wait(250, signal);
       } else {
-        streak = 0;
-        recent.push(false);
+        g.miss();
         aEl.textContent = target;
         aEl.classList.add('bad');
         sfx.bad();
-        if (recent.slice(-4).filter(x => !x).length >= 2 && lvl > 1) { lvl--; recent = []; }
         refresh();
         await wait(900, signal);
       }
-      levelEl.classList.remove('up');
-      maxLvl = Math.max(maxLvl, lvl);
+      maxLvl = Math.max(maxLvl, g.level);
     }
     clearInterval(timer);
     setProgress(1);
@@ -174,11 +171,11 @@ export const calcul = {
     const score = Math.round(points / minutes);
     const accuracy = answered ? Math.round((100 * correct) / answered) : 0;
     const message = maxLvl > level
-      ? `Tu es monté jusqu’au niveau ${maxLvl}.`
+      ? `Montée jusqu’au niveau ${maxLvl} pendant l’exercice.`
       : 'Bon entraînement. La régularité compte plus que la vitesse.';
     return {
       level,
-      nextLevel: lvl,
+      nextLevel: g.level,
       score,
       headline: String(correct),
       headlineSub: correct > 1 ? 'bonnes réponses' : 'bonne réponse',

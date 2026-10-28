@@ -88,7 +88,7 @@ export function sentenceStart(words, pos) {
 
 // Zone de lecture commune aux deux modes : repère central, mot aligné sur sa lettre de fixation.
 function readerUI(body, wpm) {
-  const base = 60000 / wpm;
+  let base = 60000 / wpm;
   const status = h('p', { class: 'stage-status' });
   const pre = h('span', { class: 'rd-pre' });
   const pivot = h('span', { class: 'rd-pivot' });
@@ -111,7 +111,11 @@ function readerUI(body, wpm) {
     const side = Math.max(p, c.length - p - 1) + 0.5;
     return { pre: c.slice(0, p).join(''), pivot: c[p], post: c.slice(p + 1).join(''), scale: Math.min(1, FIT / side), delay: wordDelay(w, base) };
   };
-  return { status, main, foot, frame, show, prepare, clear: () => show({ pre: '', pivot: '', post: '', scale: 1 }) };
+  return {
+    status, main, foot, frame, show, prepare,
+    clear: () => show({ pre: '', pivot: '', post: '', scale: 1 }),
+    setWpm: v => { base = 60000 / v; },
+  };
 }
 
 const wordCount = text => tokenize(text).length;
@@ -147,7 +151,7 @@ export const lecture = {
       `Les mots d’un court texte apparaissent un par un au centre de l’écran, à ${wpm} mots par minute.`,
       'Garde les yeux fixés sur le repère du milieu : chaque mot vient s’y placer, pas besoin de bouger le regard.',
       `${n > 1 ? `${n} textes, chacun suivi` : 'Le texte est suivi'} de 3 questions. Impossible de revenir en arrière : reste bien concentré.`,
-      'Au moins 80 % de bonnes réponses : la vitesse augmente. Moins de 60 % : elle ralentit. Tu peux aussi la régler toi-même avec − et +.',
+      'La jauge en haut monte à chaque bonne réponse et chute à chaque erreur. Pleine : le texte suivant défile plus vite. Vide : plus lentement. Tu peux aussi régler la vitesse toi-même avec − et +.',
     ];
   },
 
@@ -185,12 +189,13 @@ export const lecture = {
   cannotStart: o => (o.source === 'perso' && !wordCount(store.settings.lectureText) ? 'Colle d’abord un texte à lire.' : null),
 
   record(sessions) {
-    const ok = sessions.filter(s => s.score >= 80);
-    return ok.length ? `Record : ${Math.max(...ok.map(s => s.level))} mots/min bien compris` : null;
+    const reached = sessions.filter(s => !s.data?.perso).map(s => s.data?.maxLevel ?? (s.score >= 80 ? s.level : 0));
+    const best = Math.max(0, ...reached);
+    return best ? `Record : ${best} mots/min` : null;
   },
-  describeSession: s => (s.data?.perso ? `${s.level} mots/min, ${nf.format(s.data.words)} mots` : `${s.level} mots/min, ${s.score} %`),
+  describeSession: s => (s.data?.perso ? `${s.level} mots/min, ${nf.format(s.data.words)} mots` : `${s.data?.maxLevel ?? s.level} mots/min, ${s.score} %`),
   // Performance comparable d'un jour à l'autre (pour le bilan) : vitesse pondérée par la compréhension.
-  perf: s => (s.data?.perso ? null : s.level * (s.score / 100)),
+  perf: s => (s.data?.perso ? null : (s.data?.maxLevel ?? s.level) * (s.score / 100)),
   minutes: () => store.settings.lectureTexts * 1.3,
 
   run(api) {
@@ -199,10 +204,12 @@ export const lecture = {
 };
 
 // Histoires : lecture sans pause, puis 3 questions par texte ; la vitesse s'adapte à la compréhension.
-async function runStories({ body, setProgress, setInfo, signal, level: wpm }) {
+async function runStories({ body, setProgress, signal, level: wpm, gauge }) {
   const readIds = store.sessions.filter(s => s.ex === 'lecture').flatMap(s => s.data?.texts ?? []);
   const texts = pickTexts(TEXTS, readIds, store.settings.lectureTexts);
-  setInfo(`${wpm} mots/min`);
+  // 3 bonnes réponses depuis le milieu de la jauge : le texte suivant défile plus vite ; 2 erreurs : moins vite.
+  const g = gauge({ level: wpm, step: stepSpeed, size: 6, up: 1, down: 2 });
+  let maxLevel = wpm;
   const ui = readerUI(body, wpm);
   const { status, main, foot, frame } = ui;
 
@@ -225,6 +232,7 @@ async function runStories({ body, setProgress, setInfo, signal, level: wpm }) {
   }
 
   async function read(k) {
+    ui.setWpm(g.level);
     const words = tokenize(texts[k].text).map(ui.prepare);
     await countdown(body, signal);
     status.textContent = '';
@@ -263,6 +271,8 @@ async function runStories({ body, setProgress, setInfo, signal, level: wpm }) {
       if (!ok) btns[choices.indexOf(good)].classList.add('right');
       ok ? sfx.good() : sfx.bad();
       if (ok) right++;
+      ok ? g.hit() : g.miss();
+      maxLevel = Math.max(maxLevel, g.level);
       await wait(ok ? 800 : 1800, signal);
     }
     setProgress((k + 1) / texts.length);
@@ -278,9 +288,9 @@ async function runStories({ body, setProgress, setInfo, signal, level: wpm }) {
 
   const total = texts.reduce((a, t) => a + t.questions.length, 0);
   const score = Math.round((100 * right) / total);
-  const next = score >= 80 ? stepSpeed(wpm, 1) : score < 60 ? stepSpeed(wpm, -1) : wpm;
+  const next = g.level;
   const message = next > wpm
-    ? `Tout compris ou presque : on accélère à ${next} mots/min.`
+    ? `Tout compris ou presque : on accélère, ${next} mots/min la prochaine fois.`
     : next < wpm
       ? `C’était un peu rapide : on ralentit à ${next} mots/min. Mieux vaut comprendre que lire vite.`
       : score >= 80
@@ -300,8 +310,9 @@ async function runStories({ body, setProgress, setInfo, signal, level: wpm }) {
       ['Vitesse', `${wpm} mots/min`],
       ['Compréhension', `${score} %`],
       ['Mots lus', words],
-    ],
-    data: { texts: texts.map(t => t.id), right, total, words },
+      maxLevel > wpm && ['Vitesse la plus haute', `${maxLevel} mots/min`],
+    ].filter(Boolean),
+    data: { texts: texts.map(t => t.id), right, total, words, maxLevel },
   };
 }
 

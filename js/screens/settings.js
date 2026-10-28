@@ -165,7 +165,7 @@ export function settingsScreen(root) {
           h('p', {}, h('strong', {}, 'Android (Chrome) : '), 'menu ⋮, puis « Installer l’application ».'),
           h('p', { class: 'muted' }, 'Une fois installée, elle s’ouvre en plein écran et marche sans connexion.'))),
 
-      h('p', { class: 'muted small center about' }, 'Focus, version 1.4'),
+      h('p', { class: 'muted small center about' }, 'Focus, version 1.5'),
     ));
   }
 }

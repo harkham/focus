@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.window = globalThis;
-const { makeSequence } = await import('../js/exercises/nback.js');
+const { nextItem } = await import('../js/exercises/nback.js');
+const { levelGauge, bounded } = await import('../js/gauge.js');
 const { randomSequence } = await import('../js/exercises/sequence.js');
 const { LEVELS, MAX_LEVEL, makeQuestion } = await import('../js/exercises/calcul.js');
 const { tokenize, pivotIndex, wordDelay, stepSpeed, pickTexts, SPEEDS } = await import('../js/exercises/lecture.js');
@@ -16,17 +17,53 @@ const { breathCycles, RHYTHMS } = await import('../js/exercises/respiration.js')
 const { sessionRanks, dayScores, compareBy } = await import('../js/bilan.js');
 const { planFor, planMinutes } = await import('../js/screens/seance.js');
 
-test('N-back : exactement le nombre de correspondances demandé', () => {
-  for (let n = 1; n <= 6; n++) {
-    for (let k = 0; k < 200; k++) {
-      const len = 20 + n;
-      const seq = makeSequence(len, n, 8, 6);
-      assert.equal(seq.length, len);
-      let matches = 0;
-      for (let i = n; i < len; i++) if (seq[i] === seq[i - n]) matches++;
-      assert.equal(matches, 6);
-      assert.ok(seq.every(v => v >= 0 && v < 8));
+test('N-back : environ 30 % de correspondances, aucune juste après un changement de niveau', () => {
+  for (const n of [1, 2, 4]) {
+    const seq = [];
+    let matches = 0, total = 0;
+    for (let i = 0; i < 20000; i++) {
+      const canMatch = i % 50 >= n; // un « changement de niveau » tous les 50 tours
+      seq.push(nextItem(seq, i, n, 8, canMatch));
+      assert.ok(seq[i] >= 0 && seq[i] < 8);
+      if (i >= n && seq[i] === seq[i - n]) {
+        assert.ok(canMatch, `correspondance interdite au tour ${i}`);
+        matches++;
+      }
+      if (canMatch) total++;
     }
+    assert.ok(Math.abs(matches / total - 0.3) < 0.02, `n=${n} : ${matches / total}`);
+  }
+});
+
+test('Jauge : pleine → niveau supérieur, vide → niveau inférieur, repart du milieu', () => {
+  const g = levelGauge({ level: 2, step: bounded(1, 4), size: 6, up: 1, down: 2 });
+  assert.equal(g.value, 3);
+  assert.equal(g.hit(), 0);
+  assert.equal(g.hit(), 0);
+  assert.equal(g.hit(), 1); // 3 réussites depuis le milieu
+  assert.equal(g.level, 3);
+  assert.equal(g.value, 3);
+  assert.equal(g.miss(), 0);
+  assert.equal(g.miss(), -1); // 2 erreurs depuis le milieu
+  assert.equal(g.level, 2);
+  // Aux bornes, la jauge reste pleine (ou vide) sans changer de niveau.
+  const top = levelGauge({ level: 4, step: bounded(1, 4), size: 6, up: 1, down: 2 });
+  for (let k = 0; k < 10; k++) assert.equal(top.hit(), 0);
+  assert.equal(top.level, 4);
+  assert.equal(top.value, 6);
+  const bottom = levelGauge({ level: 1, step: bounded(1, 4), size: 6, up: 1, down: 2 });
+  for (let k = 0; k < 10; k++) assert.equal(bottom.miss(), 0);
+  assert.equal(bottom.value, 0);
+  assert.equal(bottom.hit(), 0);
+  assert.equal(bottom.value, 1);
+});
+
+test('Jauge : on se stabilise autour du taux de réussite visé', () => {
+  // Avec +1 / −2, un joueur qui réussit 2 fois sur 3 reste en moyenne au même niveau.
+  for (const [p, dir] of [[0.9, 1], [0.4, -1]]) {
+    const g = levelGauge({ level: 50, step: bounded(1, 100), size: 6, up: 1, down: 2 });
+    for (let k = 0; k < 3000; k++) (Math.random() < p ? g.hit() : g.miss());
+    assert.ok(dir > 0 ? g.level > 60 : g.level < 40, `p=${p} → niveau ${g.level}`);
   }
 });
 

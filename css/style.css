@@ -382,7 +382,30 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
   border: 0; border-radius: 14px; cursor: pointer; background: var(--ex-soft); color: var(--ex-ink); font-weight: 650; font-size: 15px;
 }
 .stage-info { min-width: 56px; text-align: right; font-weight: 650; font-size: 15px; color: var(--ex-ink); font-variant-numeric: tabular-nums; }
+.stage-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stage-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.stage-info:empty { display: none; }
+
+/* Jauge de niveau : un cran par réussite, pleine = niveau supérieur, vide = on redescend. */
+.stage-level { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); }
+.stage-level[hidden] { display: none; }
+.lv-label { min-width: 4.8em; font-size: 15px; font-weight: 700; color: var(--ex-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lv-meter { flex: 1; display: flex; gap: 3px; height: 12px; }
+.lv-meter i { flex: 1; border-radius: 3px; background: var(--surface-2); transition: background 0.2s; }
+.lv-meter i:first-child { border-radius: 99px 3px 3px 99px; }
+.lv-meter i:last-child { border-radius: 3px 99px 99px 3px; }
+.lv-meter i.on { background: var(--ex); }
+.stage-level.up .lv-meter i { animation: lv-full 0.9s ease-out; }
+.stage-level.up .lv-label { animation: pop 0.6s ease-out; }
+.stage-level.down .lv-meter { animation: shake 0.3s; }
+@keyframes lv-full { 0%, 40% { background: var(--ex); box-shadow: 0 0 12px var(--ex); } }
+.stage-toast {
+  position: absolute; z-index: 6; top: 10px; left: 50%; transform: translate(-50%, -8px);
+  padding: 9px 18px; border-radius: 99px; background: var(--ink); color: var(--on-ink);
+  font-weight: 650; font-size: 15px; white-space: nowrap; box-shadow: var(--lift);
+  opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+}
+.stage-toast.show { opacity: 1; transform: translate(-50%, 0); }
 .stage-status { margin: 16px 0 0; min-height: 1.5em; text-align: center; font-size: 18px; font-weight: 600; color: var(--ink-2); }
 
 .countdown {

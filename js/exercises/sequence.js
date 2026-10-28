@@ -1,6 +1,7 @@
 // Séquences : retenir une suite de cases (Corsi) ou de chiffres, dans l'ordre ou à l'envers.
 import { h, wait, until, flash, keypad, keyFromEvent } from '../ui.js';
 import { sfx, tone } from '../audio.js';
+import { bounded } from '../gauge.js';
 
 const ROUNDS = 8;
 const NOTES = [262, 294, 330, 392, 440, 523, 587, 659, 784]; // une note par case
@@ -41,7 +42,7 @@ export const sequence = {
     const how = o.sens === 'inverse'
       ? 'Reproduis la suite en partant de la fin (la dernière en premier).'
       : 'Reproduis la suite dans le même ordre.';
-    return [what, how, `${ROUNDS} essais. Réussi : la suite s’allonge. Deux ratés de suite : elle raccourcit.`];
+    return [what, how, `${ROUNDS} essais. La jauge en haut suit tes réussites : une suite réussie l’allonge, deux ratés la raccourcissent.`];
   },
 
   record(sessions, o) {
@@ -58,17 +59,17 @@ export const sequence = {
 };
 
 // Boucle commune : `play(span)` présente une suite et renvoie true si elle est réussie.
-async function staircase({ setProgress, setInfo, signal, opts, level }, play) {
-  let span = level;
-  let fails = 0;
+async function staircase({ setProgress, setInfo, signal, opts, level, gauge }, play) {
+  // Jauge courte : une réussite la remplit (suite plus longue), deux ratés la vident.
+  const g = gauge({ level, step: bounded(2, 12), size: 4, up: 2, down: 1 });
   const rounds = [];
   for (let r = 0; r < ROUNDS; r++) {
     setProgress(r / ROUNDS);
     setInfo(`${r + 1} / ${ROUNDS}`);
+    const span = g.level;
     const ok = await play(span);
     rounds.push({ span, ok });
-    if (ok) { span++; fails = 0; }
-    else if (++fails >= 2) { span = Math.max(2, span - 1); fails = 0; }
+    ok ? g.hit() : g.miss();
     await wait(ok ? 900 : 1600, signal);
   }
   setProgress(1);

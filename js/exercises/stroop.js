@@ -2,6 +2,7 @@
 // de l'encre, pas le mot. Entraîne l'attention sélective et la résistance aux interférences.
 import { h, countdown, flash, wait, until } from '../ui.js';
 import { sfx } from '../audio.js';
+import { bounded } from '../gauge.js';
 
 export const COLORS = [
   { id: 'rouge', word: 'ROUGE', hex: '#ff5a5f' },
@@ -43,30 +44,31 @@ export const stroop = {
   defaults: {},
   levelKey: () => 'stroop',
   defaultLevel: () => 1,
-  levelName: 'Temps par mot',
-  formatLevel: n => secs(DEADLINES[n]),
+  levelName: 'Niveau',
+  formatLevel: n => `${secs(DEADLINES[n])} par mot`,
 
   howTo(o, level) {
     return [
       'Un nom de couleur s’affiche, écrit dans une couleur souvent différente.',
       'Touche la pastille de la couleur de l’encre, pas celle du mot. ROUGE écrit en bleu : réponds bleu.',
-      `${TRIALS} mots, ${secs(DEADLINES[level])} maximum pour chacun.`,
-      'Au moins 90 % de bonnes réponses : le temps par mot diminue. Sous 70 % : il augmente.',
+      `${TRIALS} mots, ${secs(DEADLINES[level])} maximum pour chacun au départ.`,
+      'La jauge en haut monte à chaque bonne réponse et chute à chaque erreur. Pleine : le temps par mot diminue tout de suite. Vide : il augmente.',
     ];
   },
 
   record(sessions) {
-    const ok = sessions.filter(s => s.score >= 90);
-    return ok.length ? `Meilleur : ${secs(DEADLINES[Math.max(...ok.map(s => s.level))])} par mot` : null;
+    const best = Math.max(0, ...sessions.map(s => s.data?.maxLevel ?? s.level));
+    return best ? `Meilleur : ${secs(DEADLINES[best])} par mot` : null;
   },
-  describeSession: s => `${secs(DEADLINES[s.level])} par mot, ${s.score} %`,
-  perf: s => s.level + s.score / 100,
+  describeSession: s => `${secs(DEADLINES[s.data?.maxLevel ?? s.level])} par mot, ${s.score} %`,
+  perf: s => (s.data?.maxLevel ?? s.level) + s.score / 100,
   minutes: () => 1.2,
 
-  async run({ body, setProgress, setInfo, signal, level }) {
-    const deadline = DEADLINES[level];
+  async run({ body, setProgress, signal, level, gauge }) {
     const trials = makeTrials(TRIALS);
-    setInfo(secs(deadline));
+    // Environ 75 % de bonnes réponses pour se stabiliser (+1 / −3).
+    const g = gauge({ level, step: bounded(1, MAX_LEVEL), size: 8, up: 1, down: 3 });
+    let maxLevel = level;
 
     const word = h('div', { class: 'st-word' });
     const screen = h('div', { class: 'st-screen' }, word);
@@ -89,6 +91,7 @@ export const stroop = {
       const { word: w, ink } = trials[k];
       word.textContent = COLORS[w].word;
       word.style.color = COLORS[ink].hex;
+      const deadline = DEADLINES[g.level];
       const t0 = performance.now();
       let timer;
       const answer = await until(signal, done => {
@@ -112,15 +115,17 @@ export const stroop = {
         flash(btns[answer], 'bad', 400);
         sfx.bad();
       }
+      answer === ink ? g.hit() : g.miss();
+      maxLevel = Math.max(maxLevel, g.level);
       await wait(350, signal);
     }
     setProgress(1);
 
     const score = Math.round((100 * correct) / TRIALS);
-    const next = score >= 90 ? Math.min(MAX_LEVEL, level + 1) : score < 70 ? Math.max(1, level - 1) : level;
+    const next = g.level;
     const same = mean(rt.same), diff = mean(rt.diff);
     const message = next > level
-      ? `Bien résisté au piège des mots : on passe à ${secs(DEADLINES[next])} par mot.`
+      ? `Bien résisté au piège des mots : de ${secs(DEADLINES[level])} à ${secs(DEADLINES[next])} par mot pendant l’exercice.`
       : next < level
         ? `On se laisse un peu plus de temps (${secs(DEADLINES[next])} par mot). Le cerveau lit tout seul, c’est ça qu’on apprend à freiner.`
         : 'Bonne séance. On garde ce rythme pour consolider.';
@@ -138,7 +143,7 @@ export const stroop = {
         ['Temps moyen, mot et encre identiques', same ? `${same} ms` : '–'],
         ['Temps moyen, mot et encre différents', diff ? `${diff} ms` : '–'],
       ],
-      data: { correct, late, rtSame: same, rtDiff: diff },
+      data: { correct, late, rtSame: same, rtDiff: diff, maxLevel },
     };
   },
 };

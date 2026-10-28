@@ -1,39 +1,27 @@
 // N-back : dire si l'élément actuel est le même que celui d'il y a N tours.
+// La suite est tirée au fil de l'exercice : la jauge peut faire changer N en cours de route.
 import { h, countdown, flash, waitUntil } from '../ui.js';
 import { sfx, speak, canSpeak } from '../audio.js';
 import { store } from '../store.js';
+import { bounded } from '../gauge.js';
 
 const LETTERS = ['H', 'J', 'K', 'L', 'O', 'Q', 'R', 'X'];
 const CELLS = [0, 1, 2, 3, 5, 6, 7, 8]; // la case centrale reste vide
-const SCORED_TRIALS = 20;
-const MATCHES = 6; // par modalité et par bloc
+const TRIALS = 26;
+const MATCH_RATE = 0.3; // part des tours qui reprennent l'élément d'il y a N tours
 const SHOW_MS = 500;
+const PAUSE_MS = 1800; // après un changement de niveau, le temps de lire la nouvelle consigne
+export const MAX_N = 9;
 
 const rand = n => Math.floor(Math.random() * n);
 
-function shuffle(a) {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = rand(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-// Suite de `length` valeurs dans [0, size[ avec exactement `matches` correspondances N-back.
-export function makeSequence(length, n, size, matches) {
-  const scorable = shuffle(Array.from({ length: length - n }, (_, i) => i + n));
-  const matchSet = new Set(scorable.slice(0, matches));
-  const seq = [];
-  for (let i = 0; i < length; i++) {
-    if (matchSet.has(i)) {
-      seq.push(seq[i - n]);
-    } else {
-      let v;
-      do v = rand(size); while (i >= n && v === seq[i - n]);
-      seq.push(v);
-    }
-  }
-  return seq;
+// Élément du tour i (valeur dans [0, size[) : une fois sur trois environ, le même qu'il y a n tours
+// (si `canMatch`), sinon un autre que celui-là.
+export function nextItem(seq, i, n, size, canMatch, random = Math.random) {
+  if (canMatch && random() < MATCH_RATE) return seq[i - n];
+  let v;
+  do v = Math.floor(random() * size); while (i >= n && v === seq[i - n]);
+  return v;
 }
 
 const ago = n => (n === 1 ? 'juste avant' : `il y a ${n} tours`);
@@ -53,8 +41,9 @@ export const nback = {
   formatLevel: n => `${n}-back`,
 
   howTo(o, n) {
+    const secs = (store.settings.nbackTrialMs / 1000).toLocaleString('fr-FR');
     const lines = [
-      'Une case s’allume toutes les 3 secondes.',
+      `Une case s’allume toutes les ${secs} secondes.`,
       `Appuie sur « Position » quand c’est la même case que ${ago(n)}.`,
     ];
     if (o.mode === 'dual') {
@@ -63,26 +52,25 @@ export const nback = {
         ? `En même temps, une lettre est dite à voix haute. Appuie sur « Lettre » quand c’est la même que ${ago(n)}. Monte le son et coupe le mode silencieux.`
         : `En même temps, une lettre s’affiche au centre. Appuie sur « Lettre » quand c’est la même que ${ago(n)}.`);
     }
-    lines.push('Score ≥ 80 % : le niveau monte. Sous 50 % : il redescend. Se tromper souvent est normal, c’est ce qui entraîne.');
+    lines.push('La jauge en haut se remplit à chaque correspondance trouvée et se vide à chaque erreur. Pleine : tu passes tout de suite au niveau supérieur. Vide : tu redescends.');
     return lines;
   },
 
   record(sessions) {
-    const ok = sessions.filter(s => s.score >= 80);
-    return ok.length ? `Meilleur : ${Math.max(...ok.map(s => s.level))}-back réussi` : null;
+    const best = Math.max(0, ...sessions.map(s => s.data?.maxLevel ?? s.level));
+    return best ? `Plus haut niveau : ${best}-back` : null;
   },
-  describeSession: s => `${s.level}-back, ${s.score} %`,
-  perf: s => s.level + s.score / 100,
-  minutes: (o, n) => ((SCORED_TRIALS + n) * store.settings.nbackTrialMs) / 60000,
+  describeSession: s => `${s.data?.maxLevel ?? s.level}-back, ${s.score} %`,
+  perf: s => (s.data?.maxLevel ?? s.level) + s.score / 100,
+  minutes: () => (TRIALS * store.settings.nbackTrialMs) / 60000,
 
-  async run({ body, setProgress, setInfo, signal, opts, level: n }) {
+  async run({ body, setProgress, signal, opts, level: start, gauge }) {
     const dual = opts.mode === 'dual';
     const voice = dual && store.settings.nbackLetters === 'voice' && canSpeak;
     const trialMs = store.settings.nbackTrialMs;
-    const total = SCORED_TRIALS + n;
-    const seqs = { pos: makeSequence(total, n, 8, MATCHES), let: dual ? makeSequence(total, n, 8, MATCHES) : null };
+    const kinds = dual ? ['pos', 'let'] : ['pos'];
+    const g = gauge({ level: start, step: bounded(1, MAX_N), size: 6, up: 1, down: 2 });
 
-    setInfo(`${n}-back`);
     const cells = Array.from({ length: 9 }, (_, i) => h('div', { class: 'nb-cell' + (i === 4 ? ' center' : '') }));
     const center = cells[4];
     center.textContent = '+';
@@ -95,16 +83,28 @@ export const nback = {
       h('div', { class: 'resp-row' }, btn.pos, btn.let),
     );
 
-    const resp = Array.from({ length: total }, () => ({ pos: false, let: false }));
-    let cur = -1;
+    const seqs = { pos: [], let: [] };
+    const trials = []; // pour chaque tour : N en vigueur et début du passage à ce niveau
+    const resp = [];
+    const stats = { pos: { hits: 0, misses: 0, fa: 0 }, let: { hits: 0, misses: 0, fa: 0 } };
+    let cur = -1, n = start, from = 0, changed = false, maxN = start;
+
+    // Juste après un changement de niveau, il faut N tours avant de pouvoir comparer.
+    const scorable = i => i - trials[i].from >= trials[i].n;
+    const isMatch = (kind, i) => scorable(i) && seqs[kind][i] === seqs[kind][i - trials[i].n];
+    const record = ok => {
+      if ((ok ? g.hit() : g.miss()) !== 0) { changed = true; maxN = Math.max(maxN, g.level); }
+    };
 
     function press(kind) {
       if (cur < 0 || resp[cur][kind]) return;
       resp[cur][kind] = true;
-      const seq = seqs[kind];
-      const ok = cur >= n && seq[cur] === seq[cur - n];
+      const ok = isMatch(kind, cur);
       flash(btn[kind], ok ? 'good' : 'bad', 400);
       ok ? sfx.good() : sfx.bad();
+      if (!scorable(cur)) return;
+      stats[kind][ok ? 'hits' : 'fa']++;
+      record(ok);
     }
 
     btn.pos.addEventListener('pointerdown', e => { e.preventDefault(); press('pos'); }, { signal });
@@ -117,10 +117,21 @@ export const nback = {
     }, { signal });
 
     await countdown(body, signal);
-    const t0 = performance.now();
-    for (let i = 0; i < total; i++) {
+    let t = performance.now();
+    for (let i = 0; i < TRIALS; i++) {
+      if (changed) {
+        // Nouveau niveau : courte pause (le changement est annoncé à l'écran), puis on repart.
+        changed = false;
+        n = g.level;
+        from = i;
+        t += PAUSE_MS;
+        await waitUntil(t, signal);
+      }
+      trials[i] = { n, from };
+      for (const k of kinds) seqs[k][i] = nextItem(seqs[k], i, n, 8, i - from >= n);
+      resp[i] = { pos: false, let: false };
       cur = i;
-      setProgress(i / total);
+      setProgress(i / TRIALS);
       const cell = cells[CELLS[seqs.pos[i]]];
       cell.classList.add('on');
       if (dual) {
@@ -128,53 +139,49 @@ export const nback = {
         if (voice) speak(letter);
         else { center.textContent = letter; center.classList.add('letter'); }
       }
-      await waitUntil(t0 + i * trialMs + SHOW_MS, signal);
+      await waitUntil(t + SHOW_MS, signal);
       cell.classList.remove('on');
       if (dual && !voice) { center.textContent = '+'; center.classList.remove('letter'); }
-      await waitUntil(t0 + (i + 1) * trialMs, signal);
+      t += trialMs;
+      await waitUntil(t, signal);
+      cur = -1;
+      // Une correspondance non signalée compte comme un oubli.
+      for (const k of kinds) {
+        if (isMatch(k, i) && !resp[i][k]) { stats[k].misses++; record(false); }
+      }
     }
-    cur = -1;
     setProgress(1);
 
-    const stats = kind => {
-      const seq = seqs[kind];
-      let hits = 0, misses = 0, fa = 0;
-      for (let i = n; i < total; i++) {
-        const match = seq[i] === seq[i - n];
-        if (match && resp[i][kind]) hits++;
-        else if (match) misses++;
-        else if (resp[i][kind]) fa++;
-      }
-      return { hits, misses, fa, targets: hits + misses };
-    };
-    const sp = stats('pos');
-    const sl = dual ? stats('let') : null;
+    const sum = k => ({ ...stats[k], targets: stats[k].hits + stats[k].misses });
+    const sp = sum('pos');
+    const sl = dual ? sum('let') : null;
     const good = sp.hits + (sl?.hits ?? 0);
     const errors = sp.misses + sp.fa + (sl ? sl.misses + sl.fa : 0);
     const score = Math.round((100 * good) / Math.max(1, good + errors));
-    const next = score >= 80 ? n + 1 : score < 50 ? Math.max(1, n - 1) : n;
+    const end = g.level;
 
-    const message = next > n
-      ? `Excellent ! Tu passes en ${next}-back.`
-      : next < n
-        ? `On repasse en ${next}-back. Ces allers-retours sont normaux : c’est comme ça que le cerveau s’adapte.`
-        : `On reste en ${n}-back pour consolider.`;
+    const message = end > start
+      ? `Montée de ${start}-back à ${end}-back pendant l’exercice. La prochaine fois, on repart de là.`
+      : end < start
+        ? `Redescente en ${end}-back. Ces allers-retours sont normaux : c’est comme ça que le cerveau s’adapte.`
+        : `On reste en ${start}-back. Chaque correspondance trouvée remplit la jauge : continue comme ça.`;
 
     const lines = [
       ['Positions trouvées', `${sp.hits} / ${sp.targets}`],
       ['Positions : fausses alertes', sp.fa],
     ];
     if (sl) lines.push(['Lettres trouvées', `${sl.hits} / ${sl.targets}`], ['Lettres : fausses alertes', sl.fa]);
+    if (maxN > start) lines.push(['Plus haut niveau atteint', `${maxN}-back`]);
 
     return {
-      level: n,
-      nextLevel: next,
+      level: start,
+      nextLevel: end,
       score,
       headline: `${score} %`,
       headlineSub: 'de bonnes réponses',
       message,
       lines,
-      data: { pos: sp, let: sl },
+      data: { pos: sp, let: sl, maxLevel: maxN },
     };
   },
 };

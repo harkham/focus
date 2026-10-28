@@ -2,6 +2,7 @@
 // Élargit le champ d'attention (vision périphérique) et entraîne la recherche visuelle.
 import { h, countdown, flash, wait, until } from '../ui.js';
 import { sfx } from '../audio.js';
+import { bounded } from '../gauge.js';
 
 export const MIN_SIZE = 3;
 export const MAX_SIZE = 7;
@@ -48,7 +49,7 @@ export const schulte = {
       `Une grille de ${size} × ${size} cases contient les nombres de 1 à ${size * size} dans le désordre.`,
       'Touche-les dans l’ordre, le plus vite possible.',
       'Garde les yeux sur le point central : trouve les nombres avec ta vision périphérique, sans balayer la grille du regard.',
-      `${GRIDS} grilles. Rapide : la grille grandit. Lent : elle rétrécit.`,
+      `${GRIDS} grilles. Une grille rapide remplit la jauge : la suivante est plus grande. Lente : elle rétrécit.`,
     ];
   },
 
@@ -56,17 +57,19 @@ export const schulte = {
     const best = Math.max(0, ...sessions.map(s => s.score));
     return best ? `Meilleur rythme : ${best} nombres/min` : null;
   },
-  describeSession: s => `${s.level} × ${s.level}, ${s.score} nombres/min`,
+  describeSession: s => `${s.data?.maxLevel ?? s.level} × ${s.data?.maxLevel ?? s.level}, ${s.score} nombres/min`,
   perf: s => s.score,
   minutes: () => 1.5,
 
-  async run({ body, setProgress, setInfo, signal, level: size }) {
-    const count = size * size;
+  async run({ body, setProgress, setInfo, signal, level, gauge }) {
+    // Une grille rapide remplit la jauge (grille suivante plus grande), une lente la vide.
+    const g = gauge({ level, step: bounded(MIN_SIZE, MAX_SIZE), size: 2, up: 1, down: 1 });
     const status = h('p', { class: 'stage-status sc-status' });
     const target = h('strong', { class: 'sc-target' });
-    const grid = h('div', { class: 'sc-grid', style: `--n:${size}` });
+    const grid = h('div', { class: 'sc-grid' });
     // Repère central : un point au croisement des cases (grille paire) ou la case du milieu (grille impaire).
-    body.append(status, h('div', { class: 'sc-wrap' }, h('div', { class: 'sc-board' }, grid, size % 2 === 0 && h('span', { class: 'sc-dot' }))));
+    const dot = h('span', { class: 'sc-dot' });
+    body.append(status, h('div', { class: 'sc-wrap' }, h('div', { class: 'sc-board' }, grid, dot)));
 
     let onTap = null;
     grid.addEventListener('pointerdown', e => {
@@ -77,13 +80,16 @@ export const schulte = {
     }, { signal });
 
     await countdown(body, signal);
-    const times = [];
+    const played = []; // { size, time } par grille
     let errors = 0;
-    for (let g = 0; g < GRIDS; g++) {
-      setInfo(`Grille ${g + 1} / ${GRIDS}`);
-      const numbers = makeGrid(size);
+    for (let k = 0; k < GRIDS; k++) {
+      const size = g.level;
+      const count = size * size;
+      setInfo(`Grille ${k + 1} / ${GRIDS}`);
+      grid.style.setProperty('--n', size);
+      dot.hidden = size % 2 === 1;
       const mid = size % 2 ? (count - 1) / 2 : -1;
-      grid.replaceChildren(...numbers.map((n, i) => h('button', { type: 'button', class: `sc-cell${i === mid ? ' mid' : ''}`, 'data-n': n }, n)));
+      grid.replaceChildren(...makeGrid(size).map((n, i) => h('button', { type: 'button', class: `sc-cell${i === mid ? ' mid' : ''}`, 'data-n': n }, n)));
       grid.classList.remove('done');
       let want = 1;
       status.replaceChildren('Cherche le ', target);
@@ -97,42 +103,48 @@ export const schulte = {
             return;
           }
           cell.classList.add('found');
-          setProgress((g + want / count) / GRIDS);
+          setProgress((k + want / count) / GRIDS);
           if (++want > count) { onTap = null; done(); return; }
           target.textContent = want;
         };
       });
-      times.push((performance.now() - t0) / 1000);
+      const time = (performance.now() - t0) / 1000;
+      played.push({ size, time });
       grid.classList.add('done');
       sfx.good();
-      status.textContent = `Grille terminée en ${fmt(times.at(-1))}`;
-      await wait(g + 1 < GRIDS ? 1300 : 900, signal);
+      status.textContent = `Grille terminée en ${fmt(time)}`;
+      const next = nextSize(size, time / count);
+      if (next > size) g.hit();
+      else if (next < size) g.miss();
+      await wait(k + 1 < GRIDS ? 1500 : 900, signal);
     }
     setProgress(1);
 
-    const total = times.reduce((a, b) => a + b, 0);
-    const perNumber = total / (count * GRIDS);
-    const next = nextSize(size, perNumber);
-    const score = Math.round((60 * count * GRIDS) / total);
-    const message = next > size
-      ? `Très rapide : prochaine grille en ${next} × ${next}.`
-      : next < size
-        ? `On repasse en ${next} × ${next} pour gagner en aisance. Garde bien les yeux au centre.`
+    const total = played.reduce((a, p) => a + p.time, 0);
+    const numbers = played.reduce((a, p) => a + p.size * p.size, 0);
+    const score = Math.round((60 * numbers) / total);
+    const end = g.level;
+    const maxLevel = Math.max(...played.map(p => p.size), end);
+    const message = end > level
+      ? `Très rapide : la grille a grandi jusqu’à ${end} × ${end}.`
+      : end < level
+        ? `On repasse en ${end} × ${end} pour gagner en aisance. Garde bien les yeux au centre.`
         : 'Bon rythme. Essaie de moins bouger les yeux pour aller encore plus vite.';
+    const best = played.reduce((a, p) => (p.time / (p.size * p.size) < a.time / (a.size * a.size) ? p : a));
 
     return {
-      level: size,
-      nextLevel: next,
+      level,
+      nextLevel: end,
       score,
-      headline: fmt(total / GRIDS),
-      headlineSub: `en moyenne par grille de ${size} × ${size}`,
+      headline: String(score),
+      headlineSub: 'nombres trouvés par minute',
       message,
       lines: [
-        ['Meilleure grille', fmt(Math.min(...times))],
+        ['Grilles', played.map(p => `${p.size} × ${p.size}`).join(', ')],
+        ['Meilleure grille', `${fmt(best.time)} en ${best.size} × ${best.size}`],
         ['Erreurs', errors],
-        ['Rythme', `${score} nombres/min`],
       ],
-      data: { times: times.map(t => Math.round(t * 10) / 10), errors },
+      data: { grids: played.map(p => ({ size: p.size, time: Math.round(p.time * 10) / 10 })), errors, maxLevel },
     };
   },
 };

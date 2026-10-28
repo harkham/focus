@@ -6,17 +6,20 @@ import { EXERCISES, describeOpts } from '../exercises/index.js';
 import { CHECKIN } from './seance.js';
 import { dayScores, compareBy, MIN_DAYS } from '../bilan.js';
 
+// Niveau le plus haut atteint pendant la séance (la jauge peut le faire monter en cours de route).
+const reached = s => s.data?.maxLevel ?? s.level;
+
 const CHARTS = [
-  { key: 'nback:position', ex: 'nback', title: 'N-back en position', sub: 'Niveau le plus haut joué chaque jour', unit: s => `${s.level}-back · ${s.score} %`, y: s => s.level },
-  { key: 'nback:dual', ex: 'nback', title: 'N-back double', sub: 'Niveau le plus haut joué chaque jour', unit: s => `${s.level}-back · ${s.score} %`, y: s => s.level },
+  { key: 'nback:position', ex: 'nback', title: 'N-back en position', sub: 'Niveau le plus haut atteint chaque jour', unit: s => `${reached(s)}-back, ${s.score} %`, y: reached },
+  { key: 'nback:dual', ex: 'nback', title: 'N-back double', sub: 'Niveau le plus haut atteint chaque jour', unit: s => `${reached(s)}-back, ${s.score} %`, y: reached },
   { key: 'seq:cases:normal', ex: 'sequence', title: 'Séquences de cases', sub: 'Plus longue suite réussie', unit: s => `${s.score} cases`, y: s => s.score },
   { key: 'seq:cases:inverse', ex: 'sequence', title: 'Séquences de cases à l’envers', sub: 'Plus longue suite réussie', unit: s => `${s.score} cases`, y: s => s.score },
   { key: 'seq:chiffres:normal', ex: 'sequence', title: 'Séquences de chiffres', sub: 'Plus longue suite réussie', unit: s => `${s.score} chiffres`, y: s => s.score },
   { key: 'seq:chiffres:inverse', ex: 'sequence', title: 'Séquences de chiffres à l’envers', sub: 'Plus longue suite réussie', unit: s => `${s.score} chiffres`, y: s => s.score },
   { key: 'calcul', ex: 'calcul', title: 'Calcul mental', sub: 'Score (difficulté × vitesse), meilleur du jour', unit: s => `score ${s.score} · ${s.data?.correct ?? '?'} bonnes`, y: s => s.score },
-  { key: 'lecture', ex: 'lecture', title: 'Lecture flash', sub: 'Vitesse la plus haute lue chaque jour (mots/min)', unit: s => (s.data?.perso ? `${s.level} mots/min, texte perso` : `${s.level} mots/min, ${s.score} % compris`), y: s => s.level },
-  { key: 'gonogo', ex: 'gonogo', title: 'Go / No-Go', sub: 'Rythme le plus rapide joué chaque jour', unit: s => `rythme ${s.level}, ${s.score} %`, y: s => s.level },
-  { key: 'stroop', ex: 'stroop', title: 'Stroop', sub: 'Niveau le plus haut joué chaque jour', unit: s => `niveau ${s.level}, ${s.score} %`, y: s => s.level },
+  { key: 'lecture', ex: 'lecture', title: 'Lecture flash', sub: 'Vitesse la plus haute lue chaque jour (mots/min)', unit: s => (s.data?.perso ? `${s.level} mots/min, texte perso` : `${reached(s)} mots/min, ${s.score} % compris`), y: reached },
+  { key: 'gonogo', ex: 'gonogo', title: 'Go / No-Go', sub: 'Rythme le plus rapide atteint chaque jour', unit: s => `rythme ${reached(s)}, ${s.score} %`, y: reached },
+  { key: 'stroop', ex: 'stroop', title: 'Stroop', sub: 'Niveau le plus haut atteint chaque jour', unit: s => `niveau ${reached(s)}, ${s.score} %`, y: reached },
   { key: 'schulte', ex: 'schulte', title: 'Schulte', sub: 'Nombres trouvés par minute, meilleur du jour', unit: s => `${s.score} nombres/min en ${s.level} × ${s.level}`, y: s => s.score },
 ];
 

@@ -2,6 +2,7 @@
 // Entraîne l'inhibition, c'est-à-dire freiner un geste devenu automatique.
 import { h, countdown, flash, waitUntil } from '../ui.js';
 import { sfx, buzz } from '../audio.js';
+import { bounded } from '../gauge.js';
 
 export const MAX_LEVEL = 10;
 const TRIALS = 60;
@@ -49,26 +50,28 @@ export const gonogo = {
       level >= ROUNDED_FROM
         ? 'Un carré : ne touche pas. À ce rythme, il a la même couleur que le rond et des coins arrondis : regarde bien la forme.'
         : 'Un carré : ne touche pas. C’est le réflexe de toucher qu’on apprend à freiner.',
-      'Au moins 92 % de bonnes réactions : le rythme accélère. Sous 80 % : il ralentit.',
+      'La jauge en haut monte à chaque bonne réaction et chute à chaque erreur. Pleine : le rythme accélère tout de suite. Vide : il ralentit.',
     ];
   },
 
   record(sessions) {
-    const ok = sessions.filter(s => s.score >= 92);
-    return ok.length ? `Meilleur : rythme ${Math.max(...ok.map(s => s.level))} réussi` : null;
+    const best = Math.max(0, ...sessions.map(s => s.data?.maxLevel ?? s.level));
+    return best ? `Rythme le plus rapide : ${best}` : null;
   },
-  describeSession: s => `rythme ${s.level}, ${s.score} %`,
-  perf: s => s.level + s.score / 100,
+  describeSession: s => `rythme ${s.data?.maxLevel ?? s.level}, ${s.score} %`,
+  perf: s => (s.data?.maxLevel ?? s.level) + s.score / 100,
   minutes: (o, level) => (TRIALS * (pace(level).show + pace(level).gap)) / 60000,
 
-  async run({ body, setProgress, setInfo, signal, level }) {
-    const { show, gap } = pace(level);
+  async run({ body, setProgress, signal, level, gauge }) {
     const trials = makeTrials(TRIALS, NOGO);
-    setInfo(`Rythme ${level}`);
+    // Environ 80 % de bonnes réactions pour se stabiliser (+1 / −4).
+    const g = gauge({ level, step: bounded(1, MAX_LEVEL), size: 12, up: 1, down: 4 });
+    let maxLevel = level;
+    const record = ok => { ok ? g.hit() : g.miss(); maxLevel = Math.max(maxLevel, g.level); };
 
     const status = h('p', { class: 'stage-status' }, 'Touche dès que tu vois un rond');
     const shape = h('div', { class: 'gng-shape', hidden: true });
-    const wrap = h('div', { class: `gng-wrap${level >= ROUNDED_FROM ? ' rounded' : ''}` }, h('span', { class: 'gng-fix' }, '+'), shape);
+    const wrap = h('div', { class: 'gng-wrap' }, h('span', { class: 'gng-fix' }, '+'), shape);
     body.append(status, wrap);
 
     const resp = Array(TRIALS).fill(null); // temps de réaction (ms) ou null si pas de réponse
@@ -80,9 +83,11 @@ export const gonogo = {
       resp[cur] = performance.now() - onsets[cur];
       if (trials[cur] === 'go') {
         flash(shape, 'hit', 220);
+        record(true);
       } else {
         flash(wrap, 'oops', 500);
         sfx.bad();
+        record(false);
       }
     }
     body.addEventListener('pointerdown', e => { e.preventDefault(); respond(); }, { signal });
@@ -94,6 +99,8 @@ export const gonogo = {
     status.textContent = '';
     let t = performance.now();
     for (let i = 0; i < TRIALS; i++) {
+      const { show, gap } = pace(g.level);
+      wrap.classList.toggle('rounded', g.level >= ROUNDED_FROM);
       cur = i;
       setProgress(i / TRIALS);
       shape.className = `gng-shape ${trials[i]}`;
@@ -104,6 +111,9 @@ export const gonogo = {
       if (trials[i] === 'go' && resp[i] == null) buzz(8); // petit rappel discret d'un rond manqué (Android)
       t += show + gap + rand(301) - 150; // intervalle légèrement irrégulier : impossible d'anticiper
       await waitUntil(t, signal);
+      cur = -1;
+      // Sans réponse : rond manqué (erreur) ou carré bien évité (réussite).
+      if (resp[i] == null) record(trials[i] === 'nogo');
     }
     cur = -1;
     setProgress(1);
@@ -117,9 +127,9 @@ export const gonogo = {
       else cr++;
     });
     const score = Math.round((100 * (hits + cr)) / TRIALS);
-    const next = score >= 92 && fa <= 2 ? Math.min(MAX_LEVEL, level + 1) : score < 80 ? Math.max(1, level - 1) : level;
+    const next = g.level;
     const message = next > level
-      ? `Très bonne maîtrise : le rythme accélère (rythme ${next}).`
+      ? `Très bonne maîtrise : du rythme ${level} au rythme ${next} pendant l’exercice.`
       : next < level
         ? `On ralentit un peu (rythme ${next}). Se retenir est difficile, c’est exactement ce qui s’entraîne ici.`
         : fa > misses
@@ -138,8 +148,9 @@ export const gonogo = {
         ['Carrés touchés par réflexe', `${fa} / ${NOGO}`],
         ['Temps de réaction moyen', rts.length ? `${Math.round(mean(rts))} ms` : '–'],
         ['Régularité (écart moyen)', rts.length > 1 ? `± ${Math.round(sd(rts))} ms` : '–'],
-      ],
-      data: { hits, misses, fa, cr, rt: Math.round(mean(rts)), rtSd: Math.round(sd(rts)) },
+        maxLevel > level && ['Rythme le plus rapide atteint', maxLevel],
+      ].filter(Boolean),
+      data: { hits, misses, fa, cr, rt: Math.round(mean(rts)), rtSd: Math.round(sd(rts)), maxLevel },
     };
   },
 };
