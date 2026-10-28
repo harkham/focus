@@ -12,8 +12,10 @@ export const COLORS = [
 ];
 const TRIALS = 40;
 const CONGRUENT = 1 / 3; // une partie des mots est écrite dans leur propre couleur
-// Temps maximum pour répondre, par niveau (ms).
-export const DEADLINES = [null, 3000, 2600, 2300, 2000, 1800, 1600, 1400, 1250, 1100, 1000];
+// Temps maximum pour répondre, par niveau (ms). En dessous de 0,3 s, choisir entre quatre
+// couleurs n'est plus humainement possible : c'est un plafond de fait, pas une limite.
+export const DEADLINES = [null, 3000, 2600, 2300, 2000, 1800, 1600, 1400, 1250, 1100, 1000,
+  900, 800, 700, 650, 600, 550, 500, 450, 400, 350, 300];
 export const MAX_LEVEL = DEADLINES.length - 1;
 
 const rand = n => Math.floor(Math.random() * n);

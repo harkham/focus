@@ -190,6 +190,7 @@ test('Stroop : environ un tiers de mots dans leur couleur, encre jamais répét�
   }
   assert.ok(Math.abs(same / total - 1 / 3) < 0.05, `proportion : ${same / total}`);
   assert.equal(st.DEADLINES.length, st.MAX_LEVEL + 1);
+  for (let lv = 2; lv <= st.MAX_LEVEL; lv++) assert.ok(st.DEADLINES[lv] < st.DEADLINES[lv - 1], `niveau ${lv}`);
 });
 
 test('Schulte : chaque nombre une seule fois, taille de grille bornée', () => {
