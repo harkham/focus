@@ -139,13 +139,17 @@ export function segmented(choices, value, onChange) {
 // `celebrate` : les anneaux se remplissent l'un après l'autre, puis le centre apparaît.
 export function focusTarget(rings, core, { breathe = false, celebrate = false } = {}) {
   const stagger = celebrate ? 480 : 140;
+  // Les anneaux se partagent l'espace entre le bord (r = 104) et le disque central :
+  // plus il y a d'exercices, plus ils sont fins et rapprochés.
+  const gap = rings.length > 1 ? Math.min(23, 50 / (rings.length - 1)) : 0;
+  const width = Math.min(13, gap ? gap * 0.6 : 13);
   const svg = rings.map(({ id, f }, i) => {
-    const r = 104 - i * 23;
+    const r = 104 - i * gap;
     const ticks = Math.round(r * 0.6); // graduations à espacement égal sur chaque anneau
     const fill = f > 0
-      ? `<circle class="ring-fill" cx="120" cy="120" r="${r}" pathLength="100" stroke-dasharray="${(f * 100).toFixed(1)} 100" transform="rotate(-90 120 120)" style="animation-delay:${i * stagger}ms"/>`
+      ? `<circle class="ring-fill" cx="120" cy="120" r="${r}" pathLength="100" stroke-dasharray="${(f * 100).toFixed(1)} 100" transform="rotate(-90 120 120)" style="stroke-width:${width};animation-delay:${i * stagger}ms"/>`
       : '';
-    return `<g class="t-${id}"><circle class="ring-track" cx="120" cy="120" r="${r}" pathLength="${ticks}" stroke-dasharray="0.22 0.78"/>${fill}</g>`;
+    return `<g class="t-${id}"><circle class="ring-track" cx="120" cy="120" r="${r}" pathLength="${ticks}" stroke-dasharray="0.22 0.78" style="stroke-width:${width}"/>${fill}</g>`;
   }).join('');
   const t = document.createElement('template');
   t.innerHTML = `<svg viewBox="0 0 240 240" aria-hidden="true">${svg}</svg>`;

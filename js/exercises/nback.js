@@ -73,6 +73,7 @@ export const nback = {
   },
   describeSession: s => `${s.level}-back, ${s.score} %`,
   perf: s => s.level + s.score / 100,
+  minutes: (o, n) => ((SCORED_TRIALS + n) * store.settings.nbackTrialMs) / 60000,
 
   async run({ body, setProgress, setInfo, signal, opts, level: n }) {
     const dual = opts.mode === 'dual';

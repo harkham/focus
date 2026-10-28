@@ -191,6 +191,7 @@ export const lecture = {
   describeSession: s => (s.data?.perso ? `${s.level} mots/min, ${nf.format(s.data.words)} mots` : `${s.level} mots/min, ${s.score} %`),
   // Performance comparable d'un jour à l'autre (pour le bilan) : vitesse pondérée par la compréhension.
   perf: s => (s.data?.perso ? null : s.level * (s.score / 100)),
+  minutes: () => store.settings.lectureTexts * 1.3,
 
   run(api) {
     return api.opts.source === 'perso' ? runPerso(api) : runStories(api);

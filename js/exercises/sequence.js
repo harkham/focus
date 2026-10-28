@@ -50,6 +50,7 @@ export const sequence = {
   },
   describeSession: s => `record ${s.score}`,
   perf: s => s.score,
+  minutes: () => 2,
 
   run(api) {
     return api.opts.type === 'chiffres' ? runDigits(api) : runTiles(api);

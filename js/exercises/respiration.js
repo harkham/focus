@@ -37,6 +37,7 @@ export const respiration = {
   record: () => null,
   describeSession: s => `${s.level} min`,
   perf: () => null, // pas une mesure de performance : exclu du bilan
+  minutes: (o, n) => n,
 
   async run({ body, setProgress, setInfo, signal, opts, level: minutes }) {
     const [inS, outS] = RHYTHMS[opts.rythme] ?? RHYTHMS[55];

@@ -2,6 +2,9 @@
 import { h, segmented } from '../ui.js';
 import { store, dayKey } from '../store.js';
 import { canSpeak } from '../audio.js';
+import { icon } from '../icons.js';
+import { EXERCISES } from '../exercises/index.js';
+import { planFor, planMinutes } from './seance.js';
 import { isStandalone } from './home.js';
 
 export function applyTheme() {
@@ -36,6 +39,34 @@ async function exportData() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Choix des exercices de la séance quotidienne (au moins un), avec la durée qui en découle.
+function seancePicker(render) {
+  const chosen = store.settings.seanceExercises;
+  const plan = planFor(chosen);
+  const ordered = [...EXERCISES.filter(e => e.id === 'respiration'), ...EXERCISES.filter(e => e.id !== 'respiration')];
+  return h('div', { class: 'group' },
+    h('div', { class: 'group-title' }, 'Séance du jour'),
+    h('div', { class: 'rows' },
+      ordered.map(ex => {
+        const on = chosen.includes(ex.id);
+        return h('label', { class: `row pick t-${ex.id}` },
+          h('span', { class: 'pick-icon' }, icon(ex.icon, 20)),
+          h('span', { class: 'pick-text' }, h('span', {}, ex.title), h('span', { class: 'hint' }, ex.subtitle)),
+          h('input', {
+            type: 'checkbox', class: 'switch', checked: on, disabled: on && chosen.length === 1,
+            'aria-label': `${ex.title} dans la séance du jour`,
+            onchange: e => {
+              const ids = e.target.checked ? [...chosen, ex.id] : chosen.filter(id => id !== ex.id);
+              store.setSetting('seanceExercises', EXERCISES.map(x => x.id).filter(id => ids.includes(id)));
+              render();
+            },
+          }));
+      }),
+      h('div', { class: 'row pick-total' },
+        h('div', {}, `${plan.length} exercice${plan.length > 1 ? 's' : ''}, une fois chacun`,
+          h('div', { class: 'hint' }, `Environ ${planMinutes(plan)} minutes. La respiration ouvre la séance.`)))));
 }
 
 export function settingsScreen(root) {
@@ -86,11 +117,7 @@ export function settingsScreen(root) {
           'vibrate' in navigator && row('Vibrations', 'Sur Android uniquement', toggle('vibrate')),
         )),
 
-      h('div', { class: 'group' },
-        h('div', { class: 'group-title' }, 'Séance du jour'),
-        h('div', { class: 'rows' },
-          row('Commencer par la respiration', 'Durée et rythme se règlent dans l’exercice Respiration', toggle('seanceBreath')),
-        )),
+      seancePicker(render),
 
       h('div', { class: 'group' },
         h('div', { class: 'group-title' }, 'N-back'),
@@ -138,7 +165,7 @@ export function settingsScreen(root) {
           h('p', {}, h('strong', {}, 'Android (Chrome) : '), 'menu ⋮, puis « Installer l’application ».'),
           h('p', { class: 'muted' }, 'Une fois installée, elle s’ouvre en plein écran et marche sans connexion.'))),
 
-      h('p', { class: 'muted small center about' }, 'Focus, version 1.3'),
+      h('p', { class: 'muted small center about' }, 'Focus, version 1.4'),
     ));
   }
 }

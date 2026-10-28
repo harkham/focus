@@ -20,12 +20,12 @@ export function homeScreen(root) {
   const today = dayKey();
   const doneToday = store.seances.some(s => s.day === today);
   const days = streak();
-  // Avancement de la séance du jour, exercice par exercice : blocs faits / blocs prévus.
+  // Avancement de la séance du jour : un anneau par exercice, plein une fois l'exercice fait.
   const seanceRuns = store.sessions.filter(s => s.day === today && s.seance);
-  const plan = planFor(today);
-  const steps = plan.filter(s => !s.warmup).map(({ ex, blocks }) => ({
+  const plan = planFor();
+  const steps = plan.filter(s => !s.warmup).map(({ ex }) => ({
     ex,
-    f: doneToday ? 1 : Math.min(1, seanceRuns.filter(s => s.ex === ex.id).length / blocks),
+    f: doneToday || seanceRuns.some(s => s.ex === ex.id) ? 1 : 0,
   }));
 
   root.replaceChildren(h('div', { class: 'screen' },

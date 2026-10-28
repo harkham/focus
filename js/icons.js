@@ -19,6 +19,7 @@ const PATHS = {
   minus: '<path d="M5 12h14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
+  skip: '<path d="M6 6.5v11l8-5.5z" fill="currentColor"/><path d="M18 6v12"/>',
   arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   backspace: '<path d="M9 5h11v14H9l-6-7z"/><path d="m12.5 9.5 5 5M17.5 9.5l-5 5"/>',

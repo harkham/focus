@@ -58,6 +58,7 @@ export const schulte = {
   },
   describeSession: s => `${s.level} × ${s.level}, ${s.score} nombres/min`,
   perf: s => s.score,
+  minutes: () => 1.5,
 
   async run({ body, setProgress, setInfo, signal, level: size }) {
     const count = size * size;

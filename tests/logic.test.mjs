@@ -14,7 +14,7 @@ const st = await import('../js/exercises/stroop.js');
 const sc = await import('../js/exercises/schulte.js');
 const { breathCycles, RHYTHMS } = await import('../js/exercises/respiration.js');
 const { sessionRanks, dayScores, compareBy } = await import('../js/bilan.js');
-const { planFor } = await import('../js/screens/seance.js');
+const { planFor, planMinutes } = await import('../js/screens/seance.js');
 
 test('N-back : exactement le nombre de correspondances demandé', () => {
   for (let n = 1; n <= 6; n++) {
@@ -172,15 +172,14 @@ test('Respiration : 6 respirations par minute', () => {
   assert.equal(breathCycles(1, RHYTHMS[46]), 6);
 });
 
-test('Séance : calcul et lecture flash en alternance, respiration en option', () => {
-  const ids = day => planFor(day, false).map(s => s.ex.id);
-  assert.deepEqual(ids('2026-10-28').slice(0, 2), ['nback', 'sequence']);
-  assert.notEqual(ids('2026-10-28')[2], ids('2026-10-29')[2]);
-  assert.equal(ids('2026-10-28')[2], ids('2026-10-30')[2]);
-  // Le changement d'heure (fin octobre) ne casse pas l'alternance.
-  assert.notEqual(ids('2026-10-25')[2], ids('2026-10-26')[2]);
-  assert.equal(planFor('2026-10-28', true)[0].ex.id, 'respiration');
-  assert.ok(planFor('2026-10-28', true)[0].warmup);
+test('Séance : les exercices choisis, une fois chacun, la respiration en premier', () => {
+  const ids = list => planFor(list).map(s => s.ex.id);
+  assert.deepEqual(ids(['lecture', 'respiration', 'nback']), ['respiration', 'nback', 'lecture']);
+  assert.deepEqual(ids(['stroop', 'calcul']), ['calcul', 'stroop']);
+  assert.deepEqual(ids([]), []);
+  assert.ok(planFor(['respiration', 'nback'])[0].warmup);
+  assert.ok(!planFor(['respiration', 'nback'])[1].warmup);
+  assert.deepEqual(ids(['nback', 'inconnu']), ['nback']);
 });
 
 test('Bilan : rang parmi les séances voisines et comparaison des jours bas / hauts', () => {
@@ -202,4 +201,16 @@ test('Bilan : rang parmi les séances voisines et comparaison des jours bas / ha
   // Une séance sans mesure (respiration, texte perso) est ignorée.
   assert.equal(sessionRanks([{ levelKey: 'x', at: 0, day: day(1) }], () => null).size, 0);
   assert.ok(!compareBy([], scores, 'sommeil').enough);
+});
+
+test('Séance : durée annoncée à partir de l’estimation de chaque exercice', () => {
+  assert.equal(planMinutes(planFor(['respiration'])), 2); // 2 min par défaut
+  assert.ok(planMinutes(planFor(['respiration', 'nback', 'sequence', 'calcul', 'lecture'])) >= 7);
+  assert.equal(planMinutes([]), 1);
+});
+
+test('Tous les écrans se chargent (pas d’erreur de syntaxe)', async () => {
+  for (const f of ['home', 'exercise', 'progress', 'settings', 'seance']) {
+    await import(`../js/screens/${f}.js`);
+  }
 });

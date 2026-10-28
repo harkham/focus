@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
   nbackTrialMs: 3000,
   nbackLetters: 'voice', // 'voice' | 'visual'
   calcDuration: 90,
-  seanceBreath: true, // la séance du jour commence par la respiration
+  seanceExercises: ['respiration', 'nback', 'sequence', 'calcul', 'lecture'], // exercices de la séance du jour
   lectureTexts: 2,
   lectureText: '', // texte collé pour la lecture flash « Mon texte »
   lecturePos: 0, // mot où reprendre ce texte
@@ -31,10 +31,16 @@ function fresh() {
 function normalize(d) {
   const base = fresh();
   if (!d || typeof d !== 'object') return base;
+  const settings = { ...base.settings, ...(d.settings || {}), opts: { ...(d.settings?.opts || {}) } };
+  // Version 1.3 : un simple interrupteur pour la respiration en début de séance.
+  if (settings.seanceBreath === false && !d.settings?.seanceExercises) {
+    settings.seanceExercises = settings.seanceExercises.filter(id => id !== 'respiration');
+  }
+  delete settings.seanceBreath;
   return {
     ...base,
     ...d,
-    settings: { ...base.settings, ...(d.settings || {}), opts: { ...(d.settings?.opts || {}) } },
+    settings,
     levels: { ...(d.levels || {}) },
     sessions: Array.isArray(d.sessions) ? d.sessions : [],
     checkins: Array.isArray(d.checkins) ? d.checkins : [],

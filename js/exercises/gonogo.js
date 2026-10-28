@@ -59,6 +59,7 @@ export const gonogo = {
   },
   describeSession: s => `rythme ${s.level}, ${s.score} %`,
   perf: s => s.level + s.score / 100,
+  minutes: (o, level) => (TRIALS * (pace(level).show + pace(level).gap)) / 60000,
 
   async run({ body, setProgress, setInfo, signal, level }) {
     const { show, gap } = pace(level);

@@ -1,38 +1,36 @@
-// Séance du jour : petit point sur l'état du moment, respiration, puis les exercices enchaînés.
+// Séance du jour : petit point sur l'état du moment, puis les exercices choisis dans les
+// réglages, une fois chacun. Après chaque exercice : suivant, refaire ou pause.
 // Si on s'arrête en route, on peut reprendre plus tard dans la journée.
 import { h, plural, focusTarget, fr } from '../ui.js';
 import { icon } from '../icons.js';
 import { store, streak, dayKey } from '../store.js';
 import { sfx } from '../audio.js';
 import { runExercise, resultView } from '../runner.js';
-import { nback } from '../exercises/nback.js';
-import { sequence } from '../exercises/sequence.js';
-import { calcul } from '../exercises/calcul.js';
-import { lecture } from '../exercises/lecture.js';
-import { respiration } from '../exercises/respiration.js';
-import { describeOpts } from '../exercises/index.js';
+import { EXERCISES, describeOpts } from '../exercises/index.js';
 
-const BY_ID = { nback, sequence, calcul, lecture, respiration };
+const BY_ID = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+const WARMUP = 'respiration'; // ouvre la séance quand elle est choisie
 
-// Numéro du jour, insensible aux changements d'heure, pour alterner d'un jour à l'autre.
-const dayNumber = day => {
-  const [y, m, d] = day.split('-').map(Number);
-  return Date.UTC(y, m - 1, d) / 86400000;
-};
-
-// Programme du jour : respiration (si activée), N-back en 3 blocs, séquences,
-// puis calcul mental ou lecture flash, un jour sur deux.
-export function planFor(day = dayKey(), breath = store.settings.seanceBreath) {
-  return [
-    breath && { ex: respiration, blocks: 1, warmup: true },
-    { ex: nback, blocks: 3 },
-    { ex: sequence, blocks: 1 },
-    { ex: dayNumber(day) % 2 ? lecture : calcul, blocks: 1 },
-  ].filter(Boolean);
+// Programme du jour : les exercices choisis, dans l'ordre du catalogue, la respiration en premier.
+export function planFor(ids = store.settings.seanceExercises) {
+  const chosen = EXERCISES.filter(e => ids.includes(e.id));
+  return [...chosen.filter(e => e.id === WARMUP), ...chosen.filter(e => e.id !== WARMUP)]
+    .map(ex => ({ ex, warmup: ex.id === WARMUP }));
 }
 
-export const planMinutes = plan =>
-  10 + (plan[0]?.warmup ? store.getLevel(respiration.levelKey(), respiration.defaultLevel()) : 0);
+const optsFor = ex => {
+  const o = store.getOpts(ex.id, ex.defaults);
+  return ex.seanceOpts ? ex.seanceOpts(o) : o;
+};
+
+// Durée annoncée de la séance, d'après l'estimation de chaque exercice à son niveau actuel.
+export function planMinutes(plan) {
+  const total = plan.reduce((sum, { ex }) => {
+    const opts = optsFor(ex);
+    return sum + (ex.minutes?.(opts, store.getLevel(ex.levelKey(opts), ex.defaultLevel(opts))) ?? 2);
+  }, 0);
+  return Math.max(1, Math.round(total));
+}
 
 export const CHECKIN = [
   { key: 'sommeil', label: 'Comment as-tu dormi ?', ends: ['Très mal', 'Très bien'] },
@@ -40,35 +38,27 @@ export const CHECKIN = [
   { key: 'concentration', label: 'Ta concentration en ce moment', ends: ['Dispersée', 'Très bonne'] },
 ];
 
-const optsFor = ex => {
-  const o = store.getOpts(ex.id, ex.defaults);
-  return ex.seanceOpts ? ex.seanceOpts(o) : o;
-};
-
 export function seanceScreen(root, { signal }) {
   const today = dayKey();
   let plan = [];
-  let done = []; // exercices terminés : { id, opts, headline }
+  let done = []; // exercices faits ou passés : { id, opts, headline, skipped }
 
   const draft = store.seanceDraft;
-  const resumable = draft?.day === today && (draft.i > 0 || draft.block > 1) && draft.plan?.every(s => BY_ID[s.id]);
+  const resumable = draft?.day === today && draft.i > 0 && Array.isArray(draft.ids) && draft.ids.every(id => BY_ID[id]);
   if (resumable) resumeChoice(draft);
   else begin();
 
   function begin() {
     store.setSeanceDraft(null);
-    plan = planFor(today);
+    plan = planFor();
     done = [];
-    if (store.checkinFor()) step(0, 1);
+    if (!plan.length) return noExercise();
+    if (store.checkinFor()) step(0);
     else checkin();
   }
 
-  function save(i, block) {
-    store.setSeanceDraft({
-      day: today,
-      plan: plan.map(({ ex, blocks, warmup }) => ({ id: ex.id, blocks, warmup: !!warmup })),
-      i, block, done,
-    });
+  function save(i) {
+    store.setSeanceDraft({ day: today, ids: plan.map(s => s.ex.id), i, done });
   }
 
   // Déclaration de fonction (et non `const`) : step() peut l'appeler dès l'ouverture de l'écran.
@@ -76,28 +66,35 @@ export function seanceScreen(root, { signal }) {
     return h('div', { class: 'seance-top' },
       h('a', { class: 'back', href: '#/' }, icon('back', 20), 'Quitter'),
       h('div', { class: 'stepper' }, plan.map(({ ex }, i) =>
-        h('span', { class: `t-${ex.id}${i < done.length ? ' done' : i === done.length ? ' cur' : ''}` }))));
+        h('span', { class: `t-${ex.id}${i < done.length ? (done[i].skipped ? ' skipped' : ' done') : i === done.length ? ' cur' : ''}` }))));
+  }
+
+  function noExercise() {
+    root.replaceChildren(h('div', { class: 'screen narrow' },
+      h('a', { class: 'back', href: '#/' }, icon('back', 20), 'Accueil'),
+      h('h1', {}, 'Aucun exercice choisi'),
+      h('p', { class: 'muted' }, 'Choisis les exercices de ta séance quotidienne dans les réglages.'),
+      h('div', { class: 'result-actions' },
+        h('a', { class: 'btn btn-primary btn-block btn-lg', href: '#/reglages' }, 'Choisir les exercices'))));
   }
 
   function resumeChoice(d) {
-    plan = d.plan.map(s => ({ ex: BY_ID[s.id], blocks: s.blocks, warmup: s.warmup }));
+    plan = d.ids.map(id => ({ ex: BY_ID[id], warmup: id === WARMUP }));
     done = d.done ?? [];
     const cur = plan[d.i];
     if (!cur) return finish();
     const rings = plan.filter(s => !s.warmup).map(s => ({
       id: s.ex.id,
-      f: done.some(x => x.id === s.ex.id) ? 1 : s === cur ? (d.block - 1) / s.blocks : 0,
+      f: done.some(x => x.id === s.ex.id && !x.skipped) ? 1 : 0,
     }));
     root.replaceChildren(h('div', { class: 'screen narrow' },
       h('a', { class: 'back', href: '#/' }, icon('back', 20), 'Accueil'),
       h('div', { class: 'resume' },
         focusTarget(rings, icon('play', 30)),
         h('h1', {}, 'On reprend ?'),
-        h('p', { class: 'muted' }, cur.blocks > 1 && d.block > 1
-          ? `Ta séance s’est arrêtée pendant l’exercice ${cur.ex.title} (bloc ${d.block} sur ${cur.blocks}).`
-          : `Ta séance s’est arrêtée juste avant l’exercice ${cur.ex.title}.`),
+        h('p', { class: 'muted' }, `Ta séance s’est arrêtée juste avant l’exercice ${cur.ex.title}.`),
         h('div', { class: 'result-actions' },
-          h('button', { type: 'button', class: 'btn btn-primary btn-block btn-lg', onclick: () => step(d.i, d.block) }, 'Reprendre'),
+          h('button', { type: 'button', class: 'btn btn-primary btn-block btn-lg', onclick: () => step(d.i) }, 'Reprendre'),
           h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: begin }, 'Recommencer du début'))),
     ));
   }
@@ -127,77 +124,102 @@ export function seanceScreen(root, { signal }) {
       h('div', { class: 'result-actions' },
         h('button', {
           type: 'button', class: 'btn btn-primary btn-block btn-lg',
-          onclick: () => { if (Object.keys(values).length) store.addCheckin(values); step(0, 1); },
+          onclick: () => { if (Object.keys(values).length) store.addCheckin(values); step(0); },
         }, 'Continuer'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: () => step(0, 1) }, 'Passer')),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: () => step(0) }, 'Passer')),
     ));
   }
 
-  function step(i, block) {
+  function step(i) {
     if (i >= plan.length) return finish();
-    const { ex, blocks, warmup } = plan[i];
+    const { ex, warmup } = plan[i];
     const opts = optsFor(ex);
     const level = store.getLevel(ex.levelKey(opts), ex.defaultLevel(opts));
-
-    async function go() {
-      const res = await runExercise(ex, root, { opts, signal, seance: true });
-      if (signal.aborted) return;
-      if (!res) return step(i, block);
-      const last = block >= blocks;
-      if (last) done.push({ id: ex.id, opts, headline: res.headline });
-      save(last ? i + 1 : i, last ? 1 : block + 1);
-      const nextLabel = !last ? `Bloc suivant (${block + 1}/${blocks})`
-        : i + 1 < plan.length ? `Exercice suivant : ${plan[i + 1].ex.title}` : 'Voir le bilan';
-      root.replaceChildren(h('div', { class: `screen narrow t-${ex.id}` }, header(), resultView(ex, opts, res, [
-        [nextLabel, () => (last ? step(i + 1, 1) : step(i, block + 1))],
-        ['Faire une pause', () => { location.hash = '#/'; }, 'ghost'],
-      ])));
+    const nextTitle = plan[i + 1]?.ex.title;
+    const screen = (...children) => {
+      root.replaceChildren(h('div', { class: `screen narrow t-${ex.id}` }, header(), ...children));
       window.scrollTo(0, 0);
+    };
+
+    function skip() {
+      done.push({ id: ex.id, opts, skipped: true });
+      save(i + 1);
+      step(i + 1);
     }
 
-    // Les blocs suivants d'un même exercice s'enchaînent sans réexpliquer.
-    if (block > 1) return go();
+    async function go() {
+      const res = await runExercise(ex, root, { opts, signal, seance: true, skippable: true });
+      if (signal.aborted) return;
+      if (res === 'skip') return skip();
+      if (!res) return interrupted();
+      done.push({ id: ex.id, opts, headline: res.headline });
+      save(i + 1);
+      screen(resultView(ex, opts, res, [
+        [nextTitle ? `Exercice suivant : ${nextTitle}` : 'Voir le bilan', () => step(i + 1)],
+        ['Refaire l’exercice', redo, 'ghost'],
+        ['Faire une pause', () => { location.hash = '#/'; }, 'ghost'],
+      ]));
+    }
+
+    // Refaire : seul le dernier essai compte dans le bilan de la séance.
+    function redo() {
+      done.pop();
+      save(i);
+      go();
+    }
+
+    // La croix pendant l'exercice : recommencer, passer à la suite ou s'arrêter là.
+    function interrupted() {
+      screen(h('div', { class: 'interrupted' },
+        h('h1', {}, 'Exercice interrompu'),
+        h('p', { class: 'muted' }, nextTitle
+          ? `Tu peux recommencer ${ex.title}, passer directement à ${nextTitle} ou t’arrêter là.`
+          : `Tu peux recommencer ${ex.title}, terminer la séance ou t’arrêter là.`),
+        h('div', { class: 'result-actions' },
+          h('button', { type: 'button', class: 'btn btn-ex btn-block btn-lg', onclick: go }, icon('play', 20), 'Recommencer'),
+          h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: skip },
+            nextTitle ? `Passer à l’exercice suivant : ${nextTitle}` : 'Passer et terminer la séance'),
+          h('a', { class: 'btn btn-ghost btn-block', href: '#/' }, 'Quitter la séance'))));
+    }
 
     const exercises = plan.filter(s => !s.warmup);
     const count = warmup ? 'Pour commencer' : `Exercice ${exercises.indexOf(plan[i]) + 1} sur ${exercises.length}`;
-    const details = [describeOpts(ex, opts), ex.formatLevel(level, opts), blocks > 1 && `${blocks} blocs d’environ 1 min`];
-    root.replaceChildren(h('div', { class: `screen narrow t-${ex.id}` },
-      header(),
-      h('div', { class: 'step-card' },
-        h('header', { class: 'ex-hero' },
-          h('span', { class: 'ex-hero-motif' }, icon(ex.icon, 200)),
-          h('p', { class: 'step-count' }, count),
-          h('h1', {}, ex.title),
-          h('p', {}, details.filter(Boolean).join(', '))),
-        h('ul', { class: 'howto' }, ex.howTo(opts, level).map(t => h('li', {}, fr(t)))),
-        h('p', { class: 'muted small' }, warmup
-          ? 'La respiration se désactive dans les réglages.'
-          : 'Pour changer de mode, va dans l’exercice depuis l’accueil : la séance reprend ton dernier choix.'),
-        h('div', { class: 'result-actions' },
-          h('button', { type: 'button', class: 'btn btn-ex btn-block btn-lg', onclick: go }, icon('play', 20), 'C’est parti'),
-          warmup && h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: () => step(i + 1, 1) }, 'Passer la respiration'))),
-    ));
-    window.scrollTo(0, 0);
+    screen(h('div', { class: 'step-card' },
+      h('header', { class: 'ex-hero' },
+        h('span', { class: 'ex-hero-motif' }, icon(ex.icon, 200)),
+        h('p', { class: 'step-count' }, count),
+        h('h1', {}, ex.title),
+        h('p', {}, [describeOpts(ex, opts), ex.formatLevel(level, opts)].filter(Boolean).join(', '))),
+      h('ul', { class: 'howto' }, ex.howTo(opts, level).map(t => h('li', {}, fr(t)))),
+      h('p', { class: 'muted small' }, warmup
+        ? 'Tu peux retirer la respiration de la séance dans les réglages.'
+        : 'Pour changer de mode, va dans l’exercice depuis l’accueil : la séance reprend ton dernier choix.'),
+      h('div', { class: 'result-actions' },
+        h('button', { type: 'button', class: 'btn btn-ex btn-block btn-lg', onclick: go }, icon('play', 20), 'C’est parti'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: skip }, warmup ? 'Passer la respiration' : 'Passer cet exercice'))));
   }
 
   function finish() {
-    store.addSeance({ steps: done.length });
+    const did = done.filter(d => !d.skipped);
+    if (did.length) store.addSeance({ steps: did.length });
     store.setSeanceDraft(null);
     sfx.done();
     const days = streak();
-    const rings = plan.filter(s => !s.warmup).map(s => ({ id: s.ex.id, f: 1 }));
+    const rings = plan.filter(s => !s.warmup).map(s => ({ id: s.ex.id, f: did.some(d => d.id === s.ex.id) ? 1 : 0 }));
     root.replaceChildren(h('div', { class: 'screen narrow' },
       h('div', { class: 'finish' },
         focusTarget(rings, icon('check', 30), { celebrate: true }),
         h('h1', {}, 'Séance terminée'),
-        h('p', { class: 'result-msg' }, days > 1
-          ? `${plural(days, 'jour')} d’affilée. Bravo pour la régularité, c’est elle qui compte.`
-          : 'Bravo ! Reviens demain pour commencer une série.'),
-        h('dl', { class: 'result-lines card' }, done.map(({ id, opts, headline }) => {
+        h('p', { class: 'result-msg' }, !did.length
+          ? 'Tous les exercices ont été passés. Ce sera pour la prochaine fois !'
+          : days > 1
+            ? `${plural(days, 'jour')} d’affilée. Bravo pour la régularité, c’est elle qui compte.`
+            : 'Bravo ! Reviens demain pour commencer une série.'),
+        h('dl', { class: 'result-lines card' }, done.map(({ id, opts, headline, skipped }) => {
           const ex = BY_ID[id];
-          return h('div', { class: `t-${id}` },
+          return h('div', { class: `t-${id}${skipped ? ' skipped' : ''}` },
             h('dt', {}, [ex.title, describeOpts(ex, opts)].filter(Boolean).join(', ')),
-            h('dd', {}, headline));
+            h('dd', {}, skipped ? 'passé' : headline));
         })),
         h('div', { class: 'result-actions' },
           h('a', { class: 'btn btn-primary btn-block', href: '#/progres' }, 'Voir mes progrès'),

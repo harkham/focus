@@ -77,6 +77,7 @@ export const calcul = {
   },
   describeSession: s => `score ${s.score}`,
   perf: s => s.score,
+  minutes: () => store.settings.calcDuration / 60 + 0.2,
 
   async run({ body, setProgress, setInfo, signal, level }) {
     const duration = store.settings.calcDuration * 1000;

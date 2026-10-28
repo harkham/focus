@@ -61,6 +61,7 @@ export const stroop = {
   },
   describeSession: s => `${secs(DEADLINES[s.level])} par mot, ${s.score} %`,
   perf: s => s.level + s.score / 100,
+  minutes: () => 1.2,
 
   async run({ body, setProgress, setInfo, signal, level }) {
     const deadline = DEADLINES[level];

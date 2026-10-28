@@ -6,12 +6,14 @@ import { store } from './store.js';
 import { unlockAudio, sfx } from './audio.js';
 import { describeOpts } from './exercises/index.js';
 
-// Renvoie le résultat, ou null si l'exercice a été interrompu.
+// Renvoie le résultat, null si l'exercice a été interrompu, ou 'skip' si on l'a passé
+// (bouton « Passer », proposé avec `skippable`).
 // Doit être appelé directement depuis un tap (déverrouillage du son sur iOS).
-export async function runExercise(ex, root, { opts, signal: outer, seance = false }) {
+export async function runExercise(ex, root, { opts, signal: outer, seance = false, skippable = false }) {
   unlockAudio();
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
+  let skipped = false;
   outer?.addEventListener('abort', abort, { once: true });
   // Si l'app passe en arrière-plan, le chronométrage n'a plus de sens : on arrête.
   document.addEventListener('visibilitychange', () => { if (document.hidden) abort(); }, { signal: ctrl.signal });
@@ -20,8 +22,11 @@ export async function runExercise(ex, root, { opts, signal: outer, seance = fals
   const info = h('div', { class: 'stage-info' });
   const body = h('div', { class: 'stage-body' });
   const quit = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Arrêter', onclick: abort }, icon('close'));
+  const skip = skippable && h('button', {
+    type: 'button', class: 'skip-btn', onclick: () => { skipped = true; abort(); },
+  }, 'Passer', icon('skip', 18));
   root.replaceChildren(h('div', { class: `stage stage-${ex.id} t-${ex.id}` },
-    h('div', { class: 'stage-top' }, quit, h('div', { class: 'stage-bar' }, bar), info),
+    h('div', { class: 'stage-top' }, quit, h('div', { class: 'stage-bar' }, bar), info, skip),
     body,
   ));
   document.body.classList.add('immersive');
@@ -47,7 +52,7 @@ export async function runExercise(ex, root, { opts, signal: outer, seance = fals
     sfx.done();
     return res;
   } catch (e) {
-    if (isAbort(e)) return null;
+    if (isAbort(e)) return skipped ? 'skip' : null;
     throw e;
   } finally {
     ctrl.abort(); // libère les écouteurs et le maintien de l'écran allumé
