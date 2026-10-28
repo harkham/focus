@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { store, streak, dayKey } from '../store.js';
 import { EXERCISES } from '../exercises/index.js';
 import { planFor, planMinutes } from './seance.js';
+import { soirTeaser, tonight } from '../soir.js';
 
 function greeting() {
   const hr = new Date().getHours();
@@ -28,6 +29,9 @@ export function homeScreen(root) {
     f: doneToday || seanceRuns.some(s => s.ex === ex.id) ? 1 : 0,
   }));
 
+  // Le soir, l'atterrissage passe avant tout le reste.
+  const evening = tonight().evening;
+
   root.replaceChildren(h('div', { class: 'screen' },
     h('header', { class: 'home-head' },
       h('div', {},
@@ -36,6 +40,8 @@ export function homeScreen(root) {
       days > 0 && h('div', { class: 'streak', 'aria-label': `${days} jours d’affilée` },
         icon('flame', 18), h('strong', {}, days), days > 1 ? 'jours' : 'jour')),
 
+    evening && soirTeaser(),
+
     h('a', { class: 'daily', href: '#/seance' },
       focusTarget(steps.map(s => ({ id: s.ex.id, f: s.f })), icon(doneToday ? 'check' : 'play', 34), { breathe: !doneToday }),
       h('div', { class: 'daily-text' },
@@ -43,6 +49,8 @@ export function homeScreen(root) {
         h('p', {}, doneToday ? 'Tu peux en refaire une si tu en as envie.' : `Environ ${planMinutes(plan)} minutes, tout est guidé.`),
         h('ul', { class: 'daily-steps' }, steps.map(({ ex, f }) =>
           h('li', { class: `t-${ex.id}${f >= 1 ? ' full' : ''}` }, h('i'), ex.title, f >= 1 && icon('check', 16)))))),
+
+    !evening && soirTeaser(),
 
     h('h2', { class: 'section-title' }, 'Exercices libres'),
     h('div', { class: 'tiles' }, EXERCISES.map(ex => {

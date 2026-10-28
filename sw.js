@@ -1,6 +1,6 @@
 // Service worker : met toute l'app en cache pour qu'elle marche hors connexion.
 // À CHAQUE MISE À JOUR DU SITE : augmenter VERSION (sinon les appareils gardent l'ancienne).
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const CACHE = `focus-${VERSION}`;
 const ASSETS = [
   './',
@@ -17,6 +17,7 @@ const ASSETS = [
   'js/bilan.js',
   'js/gauge.js',
   'js/runner.js',
+  'js/soir.js',
   'js/exercises/index.js',
   'js/exercises/nback.js',
   'js/exercises/sequence.js',
@@ -32,6 +33,7 @@ const ASSETS = [
   'js/screens/seance.js',
   'js/screens/progress.js',
   'js/screens/settings.js',
+  'js/screens/soir.js',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',

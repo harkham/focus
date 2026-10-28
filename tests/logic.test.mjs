@@ -16,6 +16,7 @@ const sc = await import('../js/exercises/schulte.js');
 const { breathCycles, RHYTHMS } = await import('../js/exercises/respiration.js');
 const { sessionRanks, dayScores, compareBy } = await import('../js/bilan.js');
 const { planFor, planMinutes } = await import('../js/screens/seance.js');
+const soir = await import('../js/soir.js');
 
 test('N-back : environ 30 % de correspondances, aucune juste après un changement de niveau', () => {
   for (const n of [1, 2, 4]) {
@@ -248,7 +249,80 @@ test('Séance : durée annoncée à partir de l’estimation de chaque exercice'
 });
 
 test('Tous les écrans se chargent (pas d’erreur de syntaxe)', async () => {
-  for (const f of ['home', 'exercise', 'progress', 'settings', 'seance']) {
+  for (const f of ['home', 'exercise', 'progress', 'settings', 'seance', 'soir']) {
     await import(`../js/screens/${f}.js`);
   }
+});
+
+test('Atterrissage : la soirée court jusqu’à 5 h du matin', () => {
+  assert.equal(soir.nightKey(new Date(2026, 9, 28, 22, 40)), '2026-10-28');
+  assert.equal(soir.nightKey(new Date(2026, 9, 29, 0, 30)), '2026-10-28'); // après minuit : encore lundi soir
+  assert.equal(soir.nightKey(new Date(2026, 9, 29, 4, 59)), '2026-10-28');
+  assert.equal(soir.nightKey(new Date(2026, 9, 29, 5, 1)), '2026-10-29');
+});
+
+test('Atterrissage : proposé de 45 min avant l’heure prévue jusqu’à 5 h', () => {
+  const at = (h, m) => new Date(2026, 9, 28, h, m);
+  assert.equal(soir.inEvening(at(21, 44), '22:30'), false);
+  assert.equal(soir.inEvening(at(21, 45), '22:30'), true);
+  assert.equal(soir.inEvening(at(23, 59), '22:30'), true);
+  assert.equal(soir.inEvening(new Date(2026, 9, 29, 1, 0), '22:30'), true);
+  assert.equal(soir.inEvening(new Date(2026, 9, 29, 5, 0), '22:30'), false);
+  assert.equal(soir.inEvening(at(14, 0), '22:30'), false);
+  // Heure prévue après minuit
+  assert.equal(soir.inEvening(at(23, 30), '00:30'), false);
+  assert.equal(soir.inEvening(at(23, 50), '00:30'), true);
+  assert.equal(soir.isLate(at(22, 29), '22:30'), false);
+  assert.equal(soir.isLate(at(22, 30), '22:30'), true);
+  assert.equal(soir.clockMinutes('22:30'), 1350);
+  assert.equal(soir.clockMinutes('00:30'), 1470);
+});
+
+test('Atterrissage : heures à la française', () => {
+  assert.equal(soir.formatHeure('22:30'), '22\u00a0h\u00a030');
+  assert.equal(soir.formatHeure('23:00'), '23\u00a0h');
+  assert.equal(soir.formatHeure('0:05'), '0\u00a0h\u00a005');
+  assert.equal(soir.quote('Lire un livre au lit'), '« lire un livre au lit »');
+});
+
+test('Atterrissage : environ 3 min de respiration, expiration de plus en plus longue', () => {
+  const plan = soir.breathPlan(180);
+  const total = plan.reduce((a, [i, o]) => a + i + o, 0);
+  assert.ok(total >= 175 && total <= 190, `durée ${total}`);
+  plan.forEach(([i, o], k) => {
+    assert.equal(i, 4);
+    assert.ok(o >= 6 && o <= 8);
+    if (k) assert.ok(o >= plan[k - 1][1]);
+  });
+  assert.equal(plan.at(-1)[1], 8);
+});
+
+test('Atterrissage : relaxation de 4 à 6 minutes, des pieds au visage', () => {
+  const script = soir.relaxScript({ voice: true, waves: true });
+  const holds = script.reduce((a, [, ms]) => a + ms, 0);
+  const speech = script.reduce((a, [t]) => a + t.length / 12, 0); // environ 12 caractères par seconde, voix lente
+  const minutes = (holds / 1000 + speech) / 60;
+  assert.ok(minutes > 4 && minutes < 6, `${minutes.toFixed(1)} min`);
+  assert.match(script[3][0], /pieds/);
+  for (const [t] of script) assert.ok(!t.includes("'"), `apostrophe droite : ${t}`);
+  assert.equal(soir.relaxScript({ voice: false }).length, 1);
+  assert.doesNotMatch(soir.relaxScript({ voice: true, waves: false }).map(([t]) => t).join(' '), /vagues/);
+});
+
+test('Atterrissage : téléphone retourné d’après son orientation', () => {
+  assert.equal(soir.faceDown(0, 0), false); // posé écran vers le haut
+  assert.equal(soir.faceDown(90, 0), false); // tenu droit
+  assert.equal(soir.faceDown(180, 0), true);
+  assert.equal(soir.faceDown(-175, 8), true);
+  assert.equal(soir.faceDown(140, 30), false); // à moitié retourné
+});
+
+test('Atterrissage : soirs d’affilée', () => {
+  const rec = night => ({ night });
+  const now = new Date(2026, 9, 28, 21, 0);
+  assert.equal(soir.soirStreak([], now), 0);
+  // Ce soir pas encore fait : la série d'hier compte encore.
+  assert.equal(soir.soirStreak(['2026-10-27', '2026-10-26', '2026-10-24'].map(rec), now), 2);
+  assert.equal(soir.soirStreak(['2026-10-28', '2026-10-27'].map(rec), new Date(2026, 9, 29, 0, 40)), 2);
+  assert.equal(soir.soirStreak(['2026-10-25'].map(rec), now), 0);
 });

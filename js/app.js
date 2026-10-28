@@ -6,7 +6,9 @@ import { progressScreen } from './screens/progress.js';
 import { settingsScreen, applyTheme } from './screens/settings.js';
 import { seanceScreen } from './screens/seance.js';
 import { exerciseScreen } from './screens/exercise.js';
+import { soirScreen } from './screens/soir.js';
 import { EXERCISES } from './exercises/index.js';
+import { shouldLand } from './soir.js';
 
 const TABS = [
   ['', 'Accueil', 'home'],
@@ -14,7 +16,7 @@ const TABS = [
   ['reglages', 'Réglages', 'sliders'],
 ];
 
-const routes = { '': homeScreen, progres: progressScreen, reglages: settingsScreen, seance: seanceScreen };
+const routes = { '': homeScreen, progres: progressScreen, reglages: settingsScreen, seance: seanceScreen, soir: soirScreen };
 for (const ex of EXERCISES) routes[`ex/${ex.id}`] = exerciseScreen(ex);
 
 const app = document.getElementById('app');
@@ -44,8 +46,13 @@ function route() {
 }
 
 applyTheme();
+// Le soir, l'appli s'ouvre directement sur l'atterrissage (au lancement, ou en revenant dessus).
+if (!currentPath() && shouldLand()) history.replaceState(null, '', '#/soir');
 window.addEventListener('hashchange', route);
 route();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && currentPath() === '' && shouldLand()) location.hash = '#/soir';
+});
 
 // Hors ligne + mise à jour. Pas de service worker en local (localhost) pour
 // toujours voir la dernière version pendant le développement, sauf avec ?sw.

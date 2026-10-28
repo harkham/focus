@@ -12,6 +12,14 @@ const DEFAULT_SETTINGS = {
   lectureTexts: 2,
   lectureText: '', // texte collé pour la lecture flash « Mon texte »
   lecturePos: 0, // mot où reprendre ce texte
+  // Atterrissage du soir
+  soirHeure: '22:30',
+  soirApres: 'Lire un livre au lit', // ce qu'on fait une fois le téléphone posé
+  soirExercice: 'lecture', // exercice pour décrocher ('' : aucun)
+  soirVoix: true, // relaxation guidée à la voix
+  soirVoixNom: '', // '' : la meilleure voix française disponible
+  soirSon: true, // vagues et carillon
+  soirOuvrir: true, // le soir, l'appli s'ouvre sur l'atterrissage
   opts: {}, // dernières options choisies, par exercice
 };
 
@@ -25,6 +33,8 @@ function fresh() {
     checkins: [],
     seances: [],
     seanceDraft: null, // séance du jour commencée mais pas finie
+    soirs: [], // atterrissages : { night, at, heure, apres, ex, flipped, done }
+    soirPlan: null, // engagement pris dans la journée pour le soir : { day, at }
   };
 }
 
@@ -46,6 +56,8 @@ function normalize(d) {
     checkins: Array.isArray(d.checkins) ? d.checkins : [],
     seances: Array.isArray(d.seances) ? d.seances : [],
     seanceDraft: d.seanceDraft && typeof d.seanceDraft === 'object' ? d.seanceDraft : null,
+    soirs: Array.isArray(d.soirs) ? d.soirs : [],
+    soirPlan: d.soirPlan && typeof d.soirPlan === 'object' ? d.soirPlan : null,
   };
 }
 
@@ -114,6 +126,21 @@ export const store = {
 
   get seanceDraft() { return data.seanceDraft; },
   setSeanceDraft(d) { data.seanceDraft = d; save(); },
+
+  // Un atterrissage par soirée (le dernier compte si on le refait).
+  get soirs() { return data.soirs; },
+  soirFor(night) { return data.soirs.find(s => s.night === night); },
+  saveSoir(rec) {
+    data.soirs = data.soirs.filter(s => s.night !== rec.night);
+    data.soirs.push(rec);
+    save();
+  },
+  updateSoir(night, patch) {
+    const rec = data.soirs.find(s => s.night === night);
+    if (rec) { Object.assign(rec, patch); save(); }
+  },
+  get soirPlan() { return data.soirPlan; },
+  setSoirPlan(p) { data.soirPlan = p; save(); },
 
   exportJSON() { return JSON.stringify(data, null, 2); },
   importJSON(text) {

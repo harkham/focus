@@ -119,6 +119,8 @@ function readerUI(body, wpm) {
 }
 
 const wordCount = text => tokenize(text).length;
+// Nombre de textes : réglage général, sauf pendant l'atterrissage du soir (une seule histoire).
+const textCount = o => o?.texts ?? store.settings.lectureTexts;
 const nf = new Intl.NumberFormat('fr-FR');
 
 export const lecture = {
@@ -131,6 +133,7 @@ export const lecture = {
   ],
   defaults: { source: 'histoires' },
   seanceOpts: o => ({ ...o, source: 'histoires' }), // la séance mesure la compréhension
+  soirOpts: o => ({ ...o, source: 'histoires', texts: 1 }),
   levelKey: () => 'lecture',
   defaultLevel: () => 250,
   levelName: 'Vitesse',
@@ -146,7 +149,7 @@ export const lecture = {
         'Si tu t’arrêtes en route, tu reprendras au même endroit la prochaine fois.',
       ];
     }
-    const n = store.settings.lectureTexts;
+    const n = textCount(o);
     return [
       `Les mots d’un court texte apparaissent un par un au centre de l’écran, à ${wpm} mots par minute.`,
       'Garde les yeux fixés sur le repère du milieu : chaque mot vient s’y placer, pas besoin de bouger le regard.',
@@ -196,7 +199,7 @@ export const lecture = {
   describeSession: s => (s.data?.perso ? `${s.level} mots/min, ${nf.format(s.data.words)} mots` : `${s.data?.maxLevel ?? s.level} mots/min, ${s.score} %`),
   // Performance comparable d'un jour à l'autre (pour le bilan) : vitesse pondérée par la compréhension.
   perf: s => (s.data?.perso ? null : (s.data?.maxLevel ?? s.level) * (s.score / 100)),
-  minutes: () => store.settings.lectureTexts * 1.3,
+  minutes: o => textCount(o) * 1.3,
 
   run(api) {
     return api.opts.source === 'perso' ? runPerso(api) : runStories(api);
@@ -204,9 +207,9 @@ export const lecture = {
 };
 
 // Histoires : lecture sans pause, puis 3 questions par texte ; la vitesse s'adapte à la compréhension.
-async function runStories({ body, setProgress, signal, level: wpm, gauge }) {
+async function runStories({ body, setProgress, signal, opts, level: wpm, gauge }) {
   const readIds = store.sessions.filter(s => s.ex === 'lecture').flatMap(s => s.data?.texts ?? []);
-  const texts = pickTexts(TEXTS, readIds, store.settings.lectureTexts);
+  const texts = pickTexts(TEXTS, readIds, textCount(opts));
   // 3 bonnes réponses depuis le milieu de la jauge : le texte suivant défile plus vite ; 2 erreurs : moins vite.
   const g = gauge({ level: wpm, step: stepSpeed, size: 6, up: 1, down: 2 });
   let maxLevel = wpm;

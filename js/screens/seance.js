@@ -7,6 +7,7 @@ import { store, streak, dayKey } from '../store.js';
 import { sfx } from '../audio.js';
 import { runExercise, resultView } from '../runner.js';
 import { EXERCISES, describeOpts } from '../exercises/index.js';
+import { engagementCard } from '../soir.js';
 
 const BY_ID = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 const WARMUP = 'respiration'; // ouvre la séance quand elle est choisie
@@ -221,6 +222,7 @@ export function seanceScreen(root, { signal }) {
             h('dt', {}, [ex.title, describeOpts(ex, opts)].filter(Boolean).join(', ')),
             h('dd', {}, skipped ? 'passé' : headline));
         })),
+        engagementCard(),
         h('div', { class: 'result-actions' },
           h('a', { class: 'btn btn-primary btn-block', href: '#/progres' }, 'Voir mes progrès'),
           h('a', { class: 'btn btn-ghost btn-block', href: '#/' }, 'Accueil')),
