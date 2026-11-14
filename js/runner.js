@@ -31,7 +31,7 @@ export async function runExercise(ex, root, { opts, signal: outer, seance = fals
   root.replaceChildren(h('div', { class: `stage stage-${ex.id} t-${ex.id}` },
     h('div', { class: 'stage-top' }, quit, h('div', { class: 'stage-bar' }, bar), info, skip),
     levelRow,
-    h('div', { class: 'stage-main' }, toast, body),
+    h('div', { class: 'stage-main' }, body),
   ));
   document.body.classList.add('immersive');
   keepAwake(ctrl.signal);
@@ -46,13 +46,14 @@ export async function runExercise(ex, root, { opts, signal: outer, seance = fals
   };
 
   // Jauge de niveau affichée sous la barre du haut (voir gauge.js). L'exercice signale
-  // chaque réussite (hit) ou erreur (miss) ; un changement de niveau est annoncé ici.
+  // chaque réussite (hit) ou erreur (miss) ; un changement de niveau est annoncé ici, dans une bulle
+  // posée sur la jauge elle-même : elle ne recouvre jamais la consigne de l'exercice, juste en dessous.
   function gauge(params) {
     const g = levelGauge(params);
     const label = h('span', { class: 'lv-label' });
     const cells = Array.from({ length: g.size }, () => h('i'));
     const meter = h('div', { class: 'lv-meter', role: 'meter', 'aria-label': 'Jauge de niveau', 'aria-valuemin': 0, 'aria-valuemax': g.size }, cells);
-    levelRow.replaceChildren(label, meter, icon('arrowUp', 16));
+    levelRow.replaceChildren(label, meter, icon('arrowUp', 16), toast);
     levelRow.hidden = false;
     const paint = () => {
       label.textContent = ex.formatLevel(g.level, opts);

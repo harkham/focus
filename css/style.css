@@ -403,7 +403,7 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 .stage-info:empty { display: none; }
 
 /* Jauge de niveau : un cran par réussite, pleine = niveau supérieur, vide = on redescend. */
-.stage-level { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); }
+.stage-level { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); }
 .stage-level[hidden] { display: none; }
 .lv-label { min-width: 4.8em; font-size: 15px; font-weight: 700; color: var(--ex-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lv-meter { flex: 1; display: flex; gap: 3px; height: 12px; }
@@ -416,12 +416,12 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 .stage-level.down .lv-meter { animation: shake 0.3s; }
 @keyframes lv-full { 0%, 40% { background: var(--ex); box-shadow: 0 0 12px var(--ex); } }
 .stage-toast {
-  position: absolute; z-index: 6; top: 10px; left: 50%; transform: translate(-50%, -8px);
-  padding: 9px 18px; border-radius: 99px; background: var(--ink); color: var(--on-ink);
+  position: absolute; z-index: 6; top: 50%; left: 50%; transform: translate(-50%, calc(-50% - 8px));
+  padding: 7px 18px; border-radius: 99px; background: var(--ink); color: var(--on-ink);
   font-weight: 650; font-size: 15px; white-space: nowrap; box-shadow: var(--lift);
   opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
 }
-.stage-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.stage-toast.show { opacity: 1; transform: translate(-50%, -50%); }
 .stage-status { margin: 16px 0 0; min-height: 1.5em; text-align: center; font-size: 18px; font-weight: 600; color: var(--ink-2); }
 
 .countdown {
@@ -590,7 +590,7 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 .stage-bascule .resp-btn kbd { font-size: 14px; }
 
 /* Veille : un cadran, une lettre à la fois */
-.vg-wrap { flex: 1; min-height: 0; margin-top: 12px; display: grid; place-items: center; border-radius: 30px; cursor: pointer; transition: background 0.15s; }
+.vg-wrap { flex: 1; min-height: 0; margin-top: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(22px, 5vh, 40px); border-radius: 30px; cursor: pointer; transition: background 0.15s; }
 .vg-wrap.oops { background: var(--bad-soft); }
 .vg-dial {
   position: relative; width: min(66vw, 40vh, 290px); aspect-ratio: 1; display: grid; place-items: center;
@@ -602,6 +602,17 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 .vg-letter { font-size: clamp(92px, 32vw, 156px); font-weight: 800; line-height: 1; }
 .vg-fix { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .vg-letter:not(:empty) + .vg-fix { opacity: 0; }
+/* Rappel de la cible, sous le cadran */
+.vg-target { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 18px; border-radius: 99px; background: var(--ex-soft); color: var(--ink-2); font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0; transition: opacity 0.2s; }
+.vg-target.on { opacity: 1; }
+.vg-target strong { font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: 0; color: var(--ex-ink); }
+.vg-target strong:empty { display: none; }
+/* Annonce d'une nouvelle cible : le cadran prend la couleur de l'exercice */
+.vg-cap { position: absolute; bottom: 13%; left: 0; right: 0; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ex-on); }
+.vg-dial.announce { background: var(--ex); box-shadow: inset 0 0 0 2px var(--ex), 0 0 0 12px var(--ex-soft), 0 0 0 26px color-mix(in srgb, var(--ex-soft) 45%, transparent); animation: vg-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.vg-dial.announce .vg-letter { color: var(--ex-on); transform: translateY(-6%); }
+@keyframes vg-pop { from { transform: scale(0.86); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .vg-dial.announce { animation: none; } }
 
 /* Tempo : une durée, un gros bouton, puis l'écart à la cible */
 .tp-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 12px 0; }

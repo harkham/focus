@@ -243,34 +243,53 @@ test('Bascule : bonne réponse selon la règle, autant de chiffres piégeux que 
   assert.equal(bs.DIGITS.filter(d => parite.side(d) !== taille.side(d)).length, 4);
 });
 
-test('Veille : une cible toutes les N lettres, autant de pièges, jamais de cible accidentelle', () => {
+test('Veille : une cible toutes les N lettres, autant d’anciennes cibles, jamais deux fois la même lettre', () => {
   for (const level of [1, 5, vg.MAX_LEVEL]) {
-    const letters = [];
-    let planned = 0;
-    while (letters.length < 60000) {
-      const ev = vg.nextEvent(level);
-      assert.ok(ev.length === 1 || ev.length === 2);
-      if (ev.join('') === 'AX') planned++;
-      letters.push(...ev);
-    }
-    let targets = 0, lures = 0;
-    letters.forEach((l, i) => {
-      assert.match(l, /^[A-Z]$/);
-      const afterA = letters[i - 1] === 'A';
-      if (l === 'X' && afterA) targets++;
-      else if (l === 'X' || afterA) lures++;
-      assert.ok(!(l === 'A' && afterA), 'deux A de suite');
-      if (level < 6) assert.ok(!'KYV'.includes(l), 'lettre ressemblante trop tôt');
-    });
-    assert.equal(targets, planned); // les seules cibles sont celles prévues
     const every = vg.params(level).targetEvery;
-    assert.ok(Math.abs(targets / letters.length - 1 / every) < 0.012, `niveau ${level} : ${targets / letters.length}`);
+    let prev = null, targets = 0, lures = 0;
+    const n = 60000;
+    for (let i = 0; i < n; i++) {
+      const l = vg.nextLetter(level, 'K', 'M', prev);
+      assert.ok(vg.LETTERS.includes(l));
+      assert.notEqual(l, prev, 'même lettre deux fois de suite');
+      if (l === 'K') targets++;
+      if (l === 'M') lures++;
+      prev = l;
+    }
+    assert.ok(Math.abs(targets / n - 1 / every) < 0.012, `niveau ${level} : ${targets / n}`);
     assert.ok(Math.abs(lures / targets - 1) < 0.12, `pièges niveau ${level} : ${lures / targets}`);
+    // Avant le premier changement, il n'y a pas d'ancienne cible : la cible garde sa fréquence.
+    prev = null; targets = 0;
+    for (let i = 0; i < n; i++) {
+      prev = vg.nextLetter(level, 'K', null, prev);
+      if (prev === 'K') targets++;
+    }
+    assert.ok(Math.abs(targets / n - 1 / every) < 0.012);
   }
+});
+
+test('Veille : le rythme accélère avec le niveau, la cible change de plus en plus souvent', () => {
   for (let lv = 1; lv <= vg.MAX_LEVEL; lv++) {
-    assert.ok(vg.params(lv).show >= 250, `niveau ${lv} illisible`);
-    if (lv > 1) assert.ok(vg.params(lv).targetEvery > vg.params(lv - 1).targetEvery);
+    const p = vg.params(lv);
+    assert.ok(p.show >= 250, `niveau ${lv} illisible`);
+    assert.ok(p.every - vg.JITTER - p.show >= 150, `niveau ${lv} : lettres collées`);
+    const [min, max] = p.block;
+    assert.ok(min >= 2 * p.targetEvery - 6 && min < max);
+    for (let i = 0; i < 200; i++) {
+      const len = vg.blockLength(lv);
+      assert.ok(len >= min && len <= max);
+    }
+    if (lv > 1) {
+      const q = vg.params(lv - 1);
+      assert.ok(p.every < q.every && p.show < q.show);
+      assert.ok(p.targetEvery >= q.targetEvery && max < q.block[1]);
+    }
   }
+  for (let i = 0; i < 2000; i++) {
+    const next = vg.nextTarget('K', 'M');
+    assert.ok(vg.LETTERS.includes(next) && next !== 'K' && next !== 'M');
+  }
+  assert.ok(vg.LETTERS.includes(vg.nextTarget(null, null)));
 });
 
 test('Tempo : durées dans la plage et sans redite, cible de plus en plus étroite', () => {
