@@ -13,6 +13,9 @@ const { sentenceStart } = await import('../js/exercises/lecture.js');
 const gng = await import('../js/exercises/gonogo.js');
 const st = await import('../js/exercises/stroop.js');
 const sc = await import('../js/exercises/schulte.js');
+const bs = await import('../js/exercises/bascule.js');
+const vg = await import('../js/exercises/veille.js');
+const tp = await import('../js/exercises/tempo.js');
 const { breathCycles, RHYTHMS } = await import('../js/exercises/respiration.js');
 const { sessionRanks, dayScores, compareBy } = await import('../js/bilan.js');
 const { planFor, planMinutes } = await import('../js/screens/seance.js');
@@ -206,6 +209,92 @@ test('Schulte : chaque nombre une seule fois, taille de grille bornée', () => {
   assert.equal(sc.nextSize(sc.MIN_SIZE, 9), sc.MIN_SIZE);
 });
 
+test('Bascule : la question change plus souvent avec le niveau, jamais plus de cinq chiffres d’affilée', () => {
+  const rate = level => {
+    let prev = null, switches = 0;
+    const n = 20000;
+    for (let i = 0; i < n; i++) {
+      const t = bs.nextTrial(prev, level);
+      assert.ok(bs.DIGITS.includes(t.digit) && t.digit !== 5);
+      assert.ok(bs.RULES[t.rule]);
+      if (prev) {
+        assert.notEqual(t.digit, prev.digit);
+        assert.equal(t.switched, t.rule !== prev.rule);
+        assert.equal(t.run, t.switched ? 1 : prev.run + 1);
+      } else assert.ok(!t.switched && t.run === 1);
+      assert.ok(t.run <= 5);
+      if (t.switched) switches++;
+      prev = t;
+    }
+    return switches / n;
+  };
+  const low = rate(1), high = rate(bs.MAX_LEVEL);
+  assert.ok(low > 0.2 && low < 0.36, `niveau 1 : ${low}`);
+  assert.ok(Math.abs(high - 0.5) < 0.03, `niveau max : ${high}`);
+  assert.equal(bs.DEADLINES.length, bs.MAX_LEVEL + 1);
+  for (let lv = 2; lv <= bs.MAX_LEVEL; lv++) assert.ok(bs.DEADLINES[lv] < bs.DEADLINES[lv - 1], `niveau ${lv}`);
+});
+
+test('Bascule : bonne réponse selon la règle, autant de chiffres piégeux que de simples', () => {
+  const { parite, taille } = bs.RULES;
+  assert.deepEqual(bs.DIGITS.map(parite.side), [0, 1, 0, 1, 1, 0, 1, 0]); // impair à gauche, pair à droite
+  assert.deepEqual(bs.DIGITS.map(taille.side), [0, 0, 0, 0, 1, 1, 1, 1]); // petit à gauche, grand à droite
+  // La moitié des chiffres demandent une réponse différente selon la question.
+  assert.equal(bs.DIGITS.filter(d => parite.side(d) !== taille.side(d)).length, 4);
+});
+
+test('Veille : une cible toutes les N lettres, autant de pièges, jamais de cible accidentelle', () => {
+  for (const level of [1, 5, vg.MAX_LEVEL]) {
+    const letters = [];
+    let planned = 0;
+    while (letters.length < 60000) {
+      const ev = vg.nextEvent(level);
+      assert.ok(ev.length === 1 || ev.length === 2);
+      if (ev.join('') === 'AX') planned++;
+      letters.push(...ev);
+    }
+    let targets = 0, lures = 0;
+    letters.forEach((l, i) => {
+      assert.match(l, /^[A-Z]$/);
+      const afterA = letters[i - 1] === 'A';
+      if (l === 'X' && afterA) targets++;
+      else if (l === 'X' || afterA) lures++;
+      assert.ok(!(l === 'A' && afterA), 'deux A de suite');
+      if (level < 6) assert.ok(!'KYV'.includes(l), 'lettre ressemblante trop tôt');
+    });
+    assert.equal(targets, planned); // les seules cibles sont celles prévues
+    const every = vg.params(level).targetEvery;
+    assert.ok(Math.abs(targets / letters.length - 1 / every) < 0.012, `niveau ${level} : ${targets / letters.length}`);
+    assert.ok(Math.abs(lures / targets - 1) < 0.12, `pièges niveau ${level} : ${lures / targets}`);
+  }
+  for (let lv = 1; lv <= vg.MAX_LEVEL; lv++) {
+    assert.ok(vg.params(lv).show >= 250, `niveau ${lv} illisible`);
+    if (lv > 1) assert.ok(vg.params(lv).targetEvery > vg.params(lv - 1).targetEvery);
+  }
+});
+
+test('Tempo : durées dans la plage et sans redite, cible de plus en plus étroite', () => {
+  for (let lv = 1; lv <= tp.MAX_LEVEL; lv++) {
+    const [min, max] = tp.range(lv);
+    assert.ok(max - min + 1 >= 6, `plage trop courte au niveau ${lv}`);
+    const used = [];
+    for (let k = 0; k < 6; k++) {
+      const d = tp.pickDuration(lv, used);
+      assert.ok(Number.isInteger(d) && d >= min && d <= max);
+      assert.ok(!used.includes(d));
+      used.push(d);
+    }
+    if (lv > 1) assert.ok(tp.TOLERANCES[lv] < tp.TOLERANCES[lv - 1]);
+  }
+  // Toute la plage déjà demandée : on retombe sur une durée valide.
+  assert.equal(tp.pickDuration(1, [4, 5, 6, 7, 8, 9, 10]) >= 4, true);
+  assert.equal(tp.TOLERANCES.length, tp.MAX_LEVEL + 1);
+  assert.ok(tp.judge(10, 11, 1).ok); // 10 % d'écart, 25 % tolérés
+  assert.ok(!tp.judge(10, 11, tp.MAX_LEVEL).ok); // 5 % tolérés
+  assert.ok(tp.judge(10, 9.6, tp.MAX_LEVEL).ok);
+  assert.ok(Math.abs(tp.judge(10, 8, 1).error + 0.2) < 1e-9); // 20 % trop tôt
+});
+
 test('Respiration : 6 respirations par minute', () => {
   assert.equal(breathCycles(2, RHYTHMS[55]), 12);
   assert.equal(breathCycles(1, RHYTHMS[46]), 6);
@@ -215,6 +304,7 @@ test('Séance : les exercices choisis, une fois chacun, la respiration en premie
   const ids = list => planFor(list).map(s => s.ex.id);
   assert.deepEqual(ids(['lecture', 'respiration', 'nback']), ['respiration', 'nback', 'lecture']);
   assert.deepEqual(ids(['stroop', 'calcul']), ['calcul', 'stroop']);
+  assert.deepEqual(ids(['tempo', 'veille', 'bascule', 'schulte']), ['schulte', 'bascule', 'veille', 'tempo']);
   assert.deepEqual(ids([]), []);
   assert.ok(planFor(['respiration', 'nback'])[0].warmup);
   assert.ok(!planFor(['respiration', 'nback'])[1].warmup);

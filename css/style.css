@@ -39,6 +39,9 @@
   --gng: #ff6a3d; --gng-on: #1c1a44; --gng-ink: #c2410c; --gng-soft: rgba(255, 106, 61, 0.16);
   --stroop: #2e9bff; --stroop-on: #1c1a44; --stroop-ink: #0b66c9; --stroop-soft: rgba(46, 155, 255, 0.15);
   --schulte: #a6da2e; --schulte-on: #1c1a44; --schulte-ink: #4d7c0f; --schulte-soft: rgba(166, 218, 46, 0.22);
+  --bascule: #d05cf5; --bascule-on: #1c1a44; --bascule-ink: #9a21c4; --bascule-soft: rgba(208, 92, 245, 0.16);
+  --veille: #34d06a; --veille-on: #1c1a44; --veille-ink: #15803d; --veille-soft: rgba(52, 208, 106, 0.18);
+  --tempo: #ffe14a; --tempo-on: #1c1a44; --tempo-ink: #8a6a00; --tempo-soft: rgba(255, 225, 74, 0.32);
   --breath: #b79cff; --breath-on: #1c1a44; --breath-ink: #6a4fd6; --breath-soft: rgba(183, 156, 255, 0.24);
 }
 @media (prefers-color-scheme: dark) {
@@ -70,6 +73,9 @@
     --gng-ink: #ff9470; --gng-soft: rgba(255, 106, 61, 0.2);
     --stroop-ink: #74bcff; --stroop-soft: rgba(46, 155, 255, 0.2);
     --schulte-ink: #c5ee62; --schulte-soft: rgba(166, 218, 46, 0.18);
+    --bascule-ink: #e3a0ff; --bascule-soft: rgba(208, 92, 245, 0.2);
+    --veille-ink: #6ee79a; --veille-soft: rgba(52, 208, 106, 0.18);
+    --tempo-ink: #ffe873; --tempo-soft: rgba(255, 225, 74, 0.16);
     --breath-ink: #cbb8ff; --breath-soft: rgba(183, 156, 255, 0.2);
   }
 }
@@ -101,6 +107,9 @@
   --gng-ink: #ff9470; --gng-soft: rgba(255, 106, 61, 0.2);
   --stroop-ink: #74bcff; --stroop-soft: rgba(46, 155, 255, 0.2);
   --schulte-ink: #c5ee62; --schulte-soft: rgba(166, 218, 46, 0.18);
+  --bascule-ink: #e3a0ff; --bascule-soft: rgba(208, 92, 245, 0.2);
+  --veille-ink: #6ee79a; --veille-soft: rgba(52, 208, 106, 0.18);
+  --tempo-ink: #ffe873; --tempo-soft: rgba(255, 225, 74, 0.16);
   --breath-ink: #cbb8ff; --breath-soft: rgba(183, 156, 255, 0.2);
 }
 
@@ -116,6 +125,9 @@
 .t-gonogo { --ex: var(--gng); --ex-on: var(--gng-on); --ex-ink: var(--gng-ink); --ex-soft: var(--gng-soft); }
 .t-stroop { --ex: var(--stroop); --ex-on: var(--stroop-on); --ex-ink: var(--stroop-ink); --ex-soft: var(--stroop-soft); }
 .t-schulte { --ex: var(--schulte); --ex-on: var(--schulte-on); --ex-ink: var(--schulte-ink); --ex-soft: var(--schulte-soft); }
+.t-bascule { --ex: var(--bascule); --ex-on: var(--bascule-on); --ex-ink: var(--bascule-ink); --ex-soft: var(--bascule-soft); }
+.t-veille { --ex: var(--veille); --ex-on: var(--veille-on); --ex-ink: var(--veille-ink); --ex-soft: var(--veille-soft); }
+.t-tempo { --ex: var(--tempo); --ex-on: var(--tempo-on); --ex-ink: var(--tempo-ink); --ex-soft: var(--tempo-soft); }
 .t-respiration { --ex: var(--breath); --ex-on: var(--breath-on); --ex-ink: var(--breath-ink); --ex-soft: var(--breath-soft); }
 
 :root {
@@ -265,6 +277,7 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 
 /* Tuiles d'exercices : aplat de couleur, motif géant en filigrane. */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tiles > :last-child:nth-child(odd) { grid-column: span 2; } /* nombre impair : la dernière tuile prend la ligne */
 .tile {
   position: relative; isolation: isolate; overflow: hidden; min-height: 172px; padding: 16px;
   display: flex; flex-direction: column; justify-content: flex-end;
@@ -562,6 +575,58 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 .st-btn kbd { position: absolute; top: 8px; left: 12px; font: inherit; font-size: 12px; font-weight: 600; color: rgba(28, 26, 68, 0.6); }
 .st-btn.good { box-shadow: 0 0 0 4px var(--paper), 0 0 0 7px var(--good); }
 .st-btn.bad { animation: shake 0.3s; box-shadow: 0 0 0 4px var(--paper), 0 0 0 7px var(--bad); }
+
+/* Bascule : la forme de la carte annonce la question (rond : parité, carré : taille) */
+.bs-main { flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px 0; }
+.bs-card {
+  width: min(52vw, 30vh, 220px); aspect-ratio: 1; display: grid; place-items: center;
+  border-radius: 30%; background: var(--surface-2); color: var(--ink);
+  font-size: clamp(76px, 24vw, 124px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+  transition: border-radius 0.14s, background 0.14s, box-shadow 0.14s;
+}
+.bs-card.parite { border-radius: 50%; background: var(--ex); color: var(--ex-on); box-shadow: 0 18px 50px -16px var(--ex); }
+.bs-card.taille { border-radius: 14%; background: var(--ink); color: var(--on-ink); }
+.bs-card.late { box-shadow: 0 0 0 5px var(--bad); }
+.stage-bascule .resp-btn kbd { font-size: 14px; }
+
+/* Veille : un cadran, une lettre à la fois */
+.vg-wrap { flex: 1; min-height: 0; margin-top: 12px; display: grid; place-items: center; border-radius: 30px; cursor: pointer; transition: background 0.15s; }
+.vg-wrap.oops { background: var(--bad-soft); }
+.vg-dial {
+  position: relative; width: min(66vw, 40vh, 290px); aspect-ratio: 1; display: grid; place-items: center;
+  border-radius: 50%; background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--line), 0 0 0 12px var(--ex-soft); transition: box-shadow 0.18s;
+}
+.vg-dial.hit { box-shadow: inset 0 0 0 5px var(--good), 0 0 0 12px var(--good-soft); }
+.vg-dial.missed { box-shadow: inset 0 0 0 5px var(--bad), 0 0 0 12px var(--bad-soft); }
+.vg-letter { font-size: clamp(92px, 32vw, 156px); font-weight: 800; line-height: 1; }
+.vg-fix { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.vg-letter:not(:empty) + .vg-fix { opacity: 0; }
+
+/* Tempo : une durée, un gros bouton, puis l'écart à la cible */
+.tp-main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 12px 0; }
+.tp-goal { margin: 0; text-align: center; font-weight: 600; color: var(--ink-2); }
+.tp-goal strong { display: block; font-size: clamp(60px, 18vw, 88px); font-weight: 800; line-height: 1.05; letter-spacing: -0.04em; color: var(--ex-ink); font-variant-numeric: tabular-nums; }
+.tp-disc {
+  position: relative; z-index: 1; flex: none; width: min(52vw, 28vh, 210px); aspect-ratio: 1; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--ex); color: var(--ex-on); font: inherit; font-size: 26px; font-weight: 800;
+  box-shadow: 0 18px 50px -16px var(--ex), inset 0 -7px 0 rgba(0, 0, 0, 0.12); transition: transform 0.08s, background 0.2s, opacity 0.2s;
+}
+.tp-disc:active { transform: scale(0.96); }
+.tp-disc.running { background: var(--ink); color: var(--on-ink); box-shadow: 0 0 0 10px var(--ex-soft); }
+.tp-disc.rest { opacity: 0.3; box-shadow: none; cursor: default; }
+.tp-hint { min-height: 1.5em; margin: 0; text-align: center; font-weight: 600; color: var(--ink-2); }
+.tp-result { position: relative; z-index: 1; width: 100%; max-width: 420px; text-align: center; }
+.tp-result.off { visibility: hidden; }
+.tp-track { position: relative; height: 14px; border-radius: 99px; background: var(--surface-2); }
+.tp-zone { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--ex); }
+.tp-mark { position: absolute; top: -7px; width: 6px; height: 28px; margin-left: -3px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 3px var(--paper); transition: left 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tp-ends { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.tp-verdict { margin: 6px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tp-verdict.good { color: var(--good); }
+.tp-verdict.bad { color: var(--bad); }
+.tp-noise { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tp-noise span { position: absolute; font-size: 46px; font-weight: 800; color: var(--muted); opacity: 0.6; font-variant-numeric: tabular-nums; }
 
 /* Table de Schulte */
 .sc-status { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
@@ -941,6 +1006,7 @@ body.nuit, .nuit {
   .daily-text h2 { font-size: 30px; }
   .daily-steps { justify-content: flex-start; }
   .tiles { grid-template-columns: repeat(4, 1fr); }
+  .tiles > :last-child:nth-child(odd) { grid-column: auto; }
   .tile { min-height: 200px; }
   .ex-hero { min-height: 210px; padding: 28px; }
   .ex-hero h1 { font-size: 44px; }

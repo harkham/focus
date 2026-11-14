@@ -6,9 +6,12 @@ import { lecture } from './lecture.js';
 import { gonogo } from './gonogo.js';
 import { stroop } from './stroop.js';
 import { schulte } from './schulte.js';
+import { bascule } from './bascule.js';
+import { veille } from './veille.js';
+import { tempo } from './tempo.js';
 import { respiration } from './respiration.js';
 
-export const EXERCISES = [nback, sequence, calcul, lecture, gonogo, stroop, schulte, respiration];
+export const EXERCISES = [nback, sequence, calcul, lecture, gonogo, stroop, schulte, bascule, veille, tempo, respiration];
 
 export function describeOpts(ex, opts) {
   return ex.options

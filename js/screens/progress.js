@@ -21,6 +21,9 @@ const CHARTS = [
   { key: 'lecture', ex: 'lecture', title: 'Lecture flash', sub: 'Vitesse la plus haute lue chaque jour (mots/min)', unit: s => (s.data?.perso ? `${s.level} mots/min, texte perso` : `${reached(s)} mots/min, ${s.score} % compris`), y: reached },
   { key: 'gonogo', ex: 'gonogo', title: 'Go / No-Go', sub: 'Rythme le plus rapide atteint chaque jour', unit: s => `rythme ${reached(s)}, ${s.score} %`, y: reached },
   { key: 'stroop', ex: 'stroop', title: 'Stroop', sub: 'Niveau le plus haut atteint chaque jour', unit: s => `niveau ${reached(s)}, ${s.score} %`, y: reached },
+  { key: 'bascule', ex: 'bascule', title: 'Bascule', sub: 'Niveau le plus haut atteint chaque jour', unit: s => `niveau ${reached(s)}, ${s.score} %`, y: reached },
+  { key: 'veille', ex: 'veille', title: 'Veille', sub: 'Niveau le plus haut atteint chaque jour', unit: s => `niveau ${reached(s)}, ${s.data?.hits ?? '?'} / ${s.data?.targets ?? '?'} cibles`, y: reached },
+  { key: 'tempo', ex: 'tempo', title: 'Tempo', sub: 'Précision moyenne, meilleure du jour (%)', unit: s => `${s.score} % de précision`, y: s => s.score },
   { key: 'schulte', ex: 'schulte', title: 'Schulte', sub: 'Nombres trouvés par minute, meilleur du jour', unit: s => `${s.score} nombres/min en ${s.level} × ${s.level}`, y: s => s.score },
 ];
 
