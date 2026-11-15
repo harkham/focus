@@ -81,9 +81,10 @@ const VERSION_KEY = 'focus.version';
 async function announceUpdate() {
   if (!('caches' in window)) return;
   const versions = (await caches.keys()).filter(k => k.startsWith('focus-')).map(k => k.slice(6));
-  if (!versions.length) return;
+  // Deux caches : une mise à jour est en train de s'installer, l'appli va se recharger d'elle-même.
+  if (versions.length !== 1) return;
   const seen = localStorage.getItem(VERSION_KEY);
-  const current = versions.find(v => v !== seen) ?? versions[0];
+  const current = versions[0];
   if (current === seen) return;
   localStorage.setItem(VERSION_KEY, current);
   // Première ouverture sur cet appareil : rien à annoncer.
