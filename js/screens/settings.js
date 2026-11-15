@@ -76,7 +76,8 @@ function relaxGroup(render) {
     h('div', { class: 'group-title' }, 'Relaxation'),
     h('div', { class: 'rows' },
       row('Durée de la respiration', null, choice('relaxDuree', DUREES.map(m => ({ value: m, label: `${m} min` })), render), true),
-      row('Vagues et carillon', 'Pendant la respiration, si aucun son d’ambiance ne joue', toggle('relaxVagues')),
+      row('Carillon du souffle', 'Une note douce pour inspirer, une plus grave pour expirer', toggle('relaxCarillon')),
+      row('Vagues', 'Elles suivent ton souffle, si le mélange n’en contient pas déjà', toggle('relaxVagues')),
     ));
 }
 

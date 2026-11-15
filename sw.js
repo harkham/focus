@@ -1,7 +1,10 @@
 // Service worker : met toute l'app en cache pour qu'elle marche hors connexion.
 // À CHAQUE MISE À JOUR DU SITE : augmenter VERSION (sinon les appareils gardent l'ancienne).
-const VERSION = '1.12.1';
+const VERSION = '1.13.0';
 const CACHE = `focus-${VERSION}`;
+// Les sons d'ambiance sont gros : ils sont mis en cache à la première écoute, dans un cache à part
+// qui survit aux mises à jour (pas besoin de tout retélécharger à chaque version).
+const SOUNDS = 'ambiance-sons';
 const ASSETS = [
   './',
   'index.html',
@@ -36,12 +39,6 @@ const ASSETS = [
   'js/screens/progress.js',
   'js/screens/settings.js',
   'js/screens/relax.js',
-  'sons/pluie.m4a',
-  'sons/vagues.m4a',
-  'sons/vent.m4a',
-  'sons/feu.m4a',
-  'sons/ruisseau.m4a',
-  'sons/nuit.m4a',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -66,7 +63,15 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/sons/')) {
+    event.respondWith(caches.open(SOUNDS).then(cache => cache.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res.status === 200) cache.put(req, res.clone());
+      return res;
+    }))));
+    return;
+  }
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).catch(() =>
       req.mode === 'navigate' ? caches.match('index.html') : Response.error())),

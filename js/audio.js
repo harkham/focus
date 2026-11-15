@@ -201,6 +201,25 @@ export function chime({ base = 294, vol = 0.1 } = {}) {
   }
 }
 
+// Repère du souffle : une note de carillon très douce, plus haute pour inspirer, plus grave pour expirer.
+export function breathCue(inhale) {
+  const c = audioCtx();
+  if (!c) return;
+  const t = c.currentTime + 0.02;
+  const base = inhale ? 523.25 : 392; // do, puis sol en dessous
+  for (const [ratio, amp, decay] of [[1, 1, 3.6], [2, 0.16, 2.2], [2.76, 0.07, 1.2]]) {
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.frequency.value = base * ratio;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.045 * amp, t + 0.06); // attaque fondue : pas de « clic »
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    osc.connect(gain).connect(c.destination);
+    osc.start(t);
+    osc.stop(t + decay + 0.05);
+  }
+}
+
 // Sur iPhone, le son de la relaxation doit passer même quand le téléphone est en mode silencieux.
 export function playbackSession(on) {
   try {

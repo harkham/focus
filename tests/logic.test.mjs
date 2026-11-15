@@ -367,7 +367,7 @@ test('Relaxation : respiration de la durée choisie, expiration de plus en plus 
   }
 });
 
-test('Sons : chaque son a sa source, et les enregistrements sont bien dans le cache hors connexion', async () => {
+test('Sons : chaque son a sa source et son icône, les enregistrements sont gardés hors connexion', async () => {
   const { readFile, access } = await import('node:fs/promises');
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
   const ids = sons.SOUNDS.map(s => s.id);
@@ -376,8 +376,10 @@ test('Sons : chaque son a sa source, et les enregistrements sont bien dans le ca
     assert.ok(s.file || s.noise, s.id);
     if (!s.file) continue;
     await access(new URL(`../${s.file}`, import.meta.url));
-    assert.ok(sw.includes(`'${s.file}'`), `${s.file} absent de sw.js`);
   }
+  const icons = await readFile(new URL('../js/icons.js', import.meta.url), 'utf8');
+  for (const s of sons.SOUNDS) assert.ok(icons.includes(`\n  ${s.icon}: `), `icône ${s.icon}`);
+  assert.match(sw, /pathname\.includes\('\/sons\/'\)/); // mis en cache à la première écoute
 });
 
 test('Sons : mélange nettoyé, volume progressif', () => {

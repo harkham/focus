@@ -14,7 +14,8 @@ const DEFAULT_SETTINGS = {
   lecturePos: 0, // mot où reprendre ce texte
   // Relaxation
   relaxDuree: 3, // minutes de respiration
-  relaxVagues: true, // vagues et carillon pendant la respiration
+  relaxCarillon: true, // une note douce à chaque inspiration et expiration
+  relaxVagues: true, // vagues qui suivent le souffle pendant la respiration
   relaxMix: { pluie: 0.6 }, // sons d'ambiance : volume de chaque son, de 0 à 1
   relaxMinuterie: 30, // arrêt automatique des sons, en minutes (0 : sans fin)
   opts: {}, // dernières options choisies, par exercice

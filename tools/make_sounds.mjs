@@ -1,8 +1,9 @@
-// Prépare les sons d'ambiance du mode Relaxation (dossier sons/) à partir des enregistrements
-// du projet Blanket (https://github.com/rafaelmardojai/blanket, dossier data/resources/sounds).
+// Prépare les sons d'ambiance du mode Relaxation (dossier sons/) à partir des enregistrements des
+// projets Blanket (https://github.com/rafaelmardojai/blanket, data/resources/sounds, fichiers .ogg)
+// et Moodist (https://github.com/remvze/moodist, public/sounds, fichiers .mp3), réunis dans un dossier.
 // Pour chaque son : on garde au plus `max` secondes, on fond la fin sur le début pour que la boucle
 // ne s'entende pas, on ajuste le volume, puis on encode en AAC (lu par tous les navigateurs).
-// Usage : FFMPEG=/chemin/vers/ffmpeg node tools/make_sounds.mjs dossier-des-ogg
+// Usage : FFMPEG=/chemin/vers/ffmpeg node tools/make_sounds.mjs dossier-des-sources
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -10,25 +11,38 @@ import { fileURLToPath } from 'node:url';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const src = process.argv[2];
-if (!src) throw new Error('Indique le dossier des fichiers .ogg de Blanket.');
+if (!src) throw new Error('Indique le dossier des enregistrements sources.');
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'sons');
 mkdirSync(out, { recursive: true });
 
 const RATE = 44100;
 export const PAD = 0.25; // marge recopiée de part et d'autre de la boucle (voir js/sons.js)
 
-// [fichier Blanket, nom chez nous, durée maximale (s), fondu (s), volume (dB)]
+// [fichier source, nom chez nous, durée maximale (s), fondu (s), volume (dB)]
+// Le volume ramène chaque son vers le même niveau ; les sons à éclats (tonnerre, carillons) restent plus bas.
 const SOUNDS = [
-  ['rain', 'pluie', 75, 3, 0],
-  ['waves', 'vagues', 75, 4, -1],
-  ['wind', 'vent', 60, 1.5, 0],
-  ['fireplace', 'feu', 60, 1.5, 8],
-  ['stream', 'ruisseau', 70, 3, 11],
-  ['summer-night', 'nuit', 60, 2, -3],
+  ['rain.ogg', 'pluie', 75, 3, 0],
+  ['rain-on-window.mp3', 'vitre', 75, 2, -11],
+  ['thunder.mp3', 'tonnerre', 75, 3, -6],
+  ['waves.ogg', 'vagues', 75, 4, -1],
+  ['stream.ogg', 'ruisseau', 70, 3, 11],
+  ['waterfall.mp3', 'cascade', 60, 1.5, -6],
+  ['wind.ogg', 'vent', 60, 1.5, 0],
+  ['wind-in-trees.mp3', 'feuillage', 75, 3, -4],
+  ['fireplace.ogg', 'feu', 60, 1.5, 8],
+  ['birds.ogg', 'oiseaux', 75, 3, 0],
+  ['seagulls.mp3', 'mouettes', 60, 2, 2],
+  ['summer-night.ogg', 'nuit', 60, 2, -3],
+  ['night-village.mp3', 'village', 75, 3, 4],
+  ['cat-purring.mp3', 'chat', 60, 2, 12],
+  ['wind-chimes.mp3', 'carillons', 75, 3, -4],
+  ['vinyl-effect.mp3', 'vinyle', 75, 2, 11],
+  ['inside-a-train.mp3', 'train', 75, 3, 0],
+  ['boat.ogg', 'bateau', 60, 2, 2],
 ];
 
 for (const [from, name, max, fadeS, db] of SOUNDS) {
-  const raw = execFileSync(FFMPEG, ['-v', 'error', '-i', join(src, `${from}.ogg`), '-f', 'f32le', '-ac', '2', '-ar', String(RATE), '-'],
+  const raw = execFileSync(FFMPEG, ['-v', 'error', '-i', join(src, from), '-f', 'f32le', '-ac', '2', '-ar', String(RATE), '-'],
     { maxBuffer: 1 << 30 });
   const x = new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
   const frames = Math.min(x.length / 2, Math.round(max * RATE));

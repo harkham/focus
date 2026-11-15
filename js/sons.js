@@ -1,25 +1,49 @@
 // Sons d'ambiance, à mélanger librement (pour se détendre, se concentrer ou s'endormir).
-// Pluie, vagues, vent, feu, ruisseau et nuit d'été sont de vrais enregistrements (dossier sons/,
-// préparés par tools/make_sounds.mjs) ; les bruits blanc, rose et brun sont calculés sur place.
+// Presque tous sont de vrais enregistrements (dossier sons/, préparés par tools/make_sounds.mjs) ;
+// les bruits blanc, rose et brun sont calculés sur place.
 // Tout joue en boucle sur l'horloge audio, arrêt automatique compris : rien ne dépend des
 // minuteries de la page, que le téléphone ralentit quand l'écran s'éteint.
 import { audioCtx, hold, noiseLoop } from './audio.js';
 
-export const SOUNDS = [
-  { id: 'pluie', label: 'Pluie', hint: 'Une averse régulière', icon: 'pluie', file: 'sons/pluie.m4a' },
-  { id: 'vagues', label: 'Vagues', hint: 'Le ressac sur la plage', icon: 'vagues', file: 'sons/vagues.m4a' },
-  { id: 'vent', label: 'Vent', hint: 'Il souffle dans les arbres', icon: 'vent', file: 'sons/vent.m4a' },
-  { id: 'feu', label: 'Feu de bois', hint: 'Le bois qui crépite', icon: 'flame', file: 'sons/feu.m4a' },
-  { id: 'ruisseau', label: 'Ruisseau', hint: 'L’eau qui court', icon: 'ruisseau', file: 'sons/ruisseau.m4a' },
-  { id: 'nuit', label: 'Nuit d’été', hint: 'Les grillons au loin', icon: 'moon', file: 'sons/nuit.m4a' },
-  { id: 'blanc', label: 'Bruit blanc', hint: 'Un souffle clair, qui masque tout', icon: 'bruit', noise: 'white', gain: 0.09 },
-  { id: 'rose', label: 'Bruit rose', hint: 'Plus doux, plus rond', icon: 'bruit', noise: 'pink', gain: 0.26 },
-  { id: 'brun', label: 'Bruit brun', hint: 'Grave et enveloppant', icon: 'bruit', noise: 'brown', gain: 0.45 },
+const rec = (id, label, hint, icon, color) => ({ id, label, hint, icon, color, file: `sons/${id}.m4a` });
+const calc = (id, label, hint, color, noise, gain) => ({ id, label, hint, icon: 'bruit', color, noise, gain });
+
+export const GROUPS = [
+  { title: 'Pluie et eau', sounds: [
+    rec('pluie', 'Pluie', 'Une averse régulière', 'pluie', '#6fb6ff'),
+    rec('vitre', 'Pluie sur la vitre', 'Bien à l’abri', 'vitre', '#8fa8ff'),
+    rec('tonnerre', 'Tonnerre', 'L’orage gronde au loin', 'eclair', '#ffd166'),
+    rec('vagues', 'Vagues', 'Le ressac sur la plage', 'vagues', '#3fd9c6'),
+    rec('ruisseau', 'Ruisseau', 'L’eau qui court', 'ruisseau', '#7de38f'),
+    rec('cascade', 'Cascade', 'Une chute d’eau continue', 'cascade', '#5ecbff'),
+  ] },
+  { title: 'Nature', sounds: [
+    rec('vent', 'Vent', 'Il souffle dans les arbres', 'vent', '#c9b8ff'),
+    rec('feuillage', 'Feuillage', 'Les feuilles qui bruissent', 'feuille', '#a6da2e'),
+    rec('feu', 'Feu de bois', 'Le bois qui crépite', 'flame', '#ff7a45'),
+    rec('oiseaux', 'Oiseaux', 'Un matin en forêt', 'oiseau', '#ffb25e'),
+    rec('mouettes', 'Mouettes', 'Le bord de mer', 'oiseau', '#9ad8ff'),
+    rec('nuit', 'Nuit d’été', 'Les grillons au loin', 'moon', '#9b7cff'),
+  ] },
+  { title: 'Cocon', sounds: [
+    rec('chat', 'Chat', 'Il ronronne contre toi', 'chat', '#ffab6e'),
+    rec('carillons', 'Carillons', 'Ils tintent dans le vent', 'cloche', '#f5d0ff'),
+    rec('vinyle', 'Vinyle', 'Le disque qui craque', 'disque', '#e85d8f'),
+    rec('train', 'Train', 'Le roulis du wagon', 'train', '#ff9470'),
+    rec('bateau', 'Bateau', 'La coque qui grince', 'bateau', '#45e3c4'),
+    rec('village', 'Village la nuit', 'Calme, quelques bruits lointains', 'home', '#74bcff'),
+  ] },
+  { title: 'Bruits', sounds: [
+    calc('blanc', 'Bruit blanc', 'Un souffle clair, qui masque tout', '#fbeadb', 'white', 0.09),
+    calc('rose', 'Bruit rose', 'Plus doux, plus rond', '#ff86ba', 'pink', 0.26),
+    calc('brun', 'Bruit brun', 'Grave et enveloppant', '#d49a6a', 'brown', 0.45),
+  ] },
 ];
+export const SOUNDS = GROUPS.flatMap(g => g.sounds);
 const BY_ID = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
 
-// Auteurs des enregistrements (réunis et mis en boucle par le projet Blanket).
-export const CREDITS = 'Pluie : alex36917 (CC BY). Vagues : Luftrum (CC BY). Vent : felix.blume (CC0). Feu : ezwa (domaine public). Ruisseau : gluckose (CC0). Nuit d’été : Lisa Redfern (domaine public). Sons tirés de freesound.org et soundbible.com, réunis par le projet Blanket.';
+// Auteurs des enregistrements.
+export const CREDITS = 'Pluie : alex36917 (CC BY). Vagues : Luftrum (CC BY). Vent : felix.blume (CC0). Feu : ezwa (domaine public). Ruisseau : gluckose (CC0). Nuit d’été : Lisa Redfern (domaine public). Oiseaux : kvgarlic (CC0). Bateau : Falcet (CC0). Ces sons viennent de freesound.org et soundbible.com, réunis par le projet Blanket. Les autres enregistrements viennent du projet Moodist (licences Pixabay et CC0).';
 
 const REC_GAIN = 1.8; // les enregistrements sont gravés bas : on les remonte au niveau des bruits
 const PAD = 0.25; // marge recopiée avant et après la boucle dans chaque fichier (tools/make_sounds.mjs)

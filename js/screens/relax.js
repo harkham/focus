@@ -4,8 +4,8 @@
 import { h, wait, waitUntil, isAbort, fr, segmented, formatTime } from '../ui.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
-import { unlockAudio, ambience, chime, playbackSession } from '../audio.js';
-import { SOUNDS, TIMERS, mixer, cleanMix } from '../sons.js';
+import { unlockAudio, ambience, chime, breathCue, playbackSession } from '../audio.js';
+import { GROUPS, SOUNDS, TIMERS, mixer, cleanMix } from '../sons.js';
 import { applyTheme } from './settings.js';
 import { breathPlan, sky, DUREES } from '../relax.js';
 
@@ -27,6 +27,52 @@ function nightMode(signal) {
   return { color: c => meta.setAttribute('content', c) };
 }
 
+// Curseur de volume. Un simple toucher ne change rien : il faut glisser à l'horizontale, et le
+// volume part de sa valeur actuelle. Faire défiler la liste ne dérègle donc jamais un son.
+function slider(label, onChange) {
+  let value = 0;
+  let drag = null; // { x, y, v, on } : geste en cours
+  const el = h('div', { class: 'mix-slider', role: 'slider', tabindex: 0, 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100 },
+    h('i', { class: 'mix-track' }), h('i', { class: 'mix-thumb' }));
+  const show = v => {
+    value = Math.min(1, Math.max(0, v));
+    el.style.setProperty('--v', value.toFixed(3));
+    el.setAttribute('aria-valuenow', Math.round(value * 100));
+  };
+  const commit = v => { show(Math.round(v * 100) / 100); onChange(value); };
+  el.addEventListener('pointerdown', e => {
+    drag = { x: e.clientX, y: e.clientY, v: value, on: false };
+    if (e.pointerType === 'mouse') { // à la souris, cliquer sur la piste place le curseur
+      const r = el.getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, v: (e.clientX - r.left - 13) / (r.width - 26), on: true };
+      el.setPointerCapture(e.pointerId);
+      commit(drag.v);
+    }
+  });
+  el.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.on) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - drag.y) * 1.2) return;
+      drag = { x: e.clientX, y: e.clientY, v: value, on: true }; // le glissement part d'ici : pas de saut
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('dragging');
+      return;
+    }
+    commit(drag.v + dx / (el.clientWidth - 26));
+  });
+  const stop = () => { drag = null; el.classList.remove('dragging'); };
+  el.addEventListener('pointerup', stop);
+  el.addEventListener('pointercancel', stop);
+  el.addEventListener('keydown', e => {
+    const step = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    commit(value + step);
+  });
+  return { el, show };
+}
+
 const timerLabel = m => (m === 0 ? 'Sans fin' : m === 60 ? '1 h' : `${m} min`);
 
 export function relaxScreen(root, { signal }) {
@@ -36,12 +82,16 @@ export function relaxScreen(root, { signal }) {
   let lock = null; // écran maintenu allumé
   let paint = null; // met à jour ce qui dépend des sons sur la vue affichée
   let black = null; // écran noir affiché
+  let sheet = null; // bibliothèque de sons ouverte
+  const last = {}; // dernier volume de chaque son, pour le rallumer d'un toucher sur son icône
+  let shown = null; // sons affichés dans le mélangeur (même coupés), dans l'ordre du catalogue
 
   signal.addEventListener('abort', () => {
     // Les sons d'ambiance, eux, continuent sur les autres écrans.
     stopBreath();
     release();
     black?.remove();
+    sheet?.remove();
     clearInterval(tick);
     unsubscribe();
     if (!mixer.playing) playbackSession(false);
@@ -102,31 +152,46 @@ export function relaxScreen(root, { signal }) {
     return `Encore ${min} min`;
   }
 
-  // Le mélangeur : un curseur par son, la minuterie, et le grand bouton lecture / pause.
+  // Le mélangeur : le grand bouton lecture / pause, un curseur pour chaque son choisi, la minuterie.
+  // Les sons se choisissent dans la bibliothèque (une grille de tuiles), pas dans une longue liste.
+
+  function setLevel(id, v) {
+    const mix = { ...savedMix() };
+    if (v > 0) { mix[id] = v; last[id] = v; } else delete mix[id];
+    store.setSetting('relaxMix', mix);
+    if (mixer.playing) mixer.setLevel(id, v);
+    else if (v > 0) playSounds(); // régler un son lance l'écoute
+  }
+
   function mixerPanel() {
-    const rows = SOUNDS.map(snd => {
-      const range = h('input', {
-        type: 'range', class: 'mix-range', min: 0, max: 100, step: 1, 'aria-label': `Volume : ${snd.label}`,
-        oninput: () => {
-          const v = Number(range.value) / 100;
-          const mix = { ...savedMix() };
-          if (v > 0) mix[snd.id] = v; else delete mix[snd.id];
-          store.setSetting('relaxMix', mix);
-          if (mixer.playing) mixer.setLevel(snd.id, v);
-          else if (v > 0) playSounds(); // bouger un curseur lance l'écoute
-          set(v);
-        },
+    shown ??= new Set(Object.keys(savedMix()));
+    const rowsEl = h('div', { class: 'mix-rows' });
+    let rows = [];
+
+    function buildRows() {
+      rows = SOUNDS.filter(snd => shown.has(snd.id)).map(snd => {
+        const sl = slider(`Volume : ${snd.label}`, v => { setLevel(snd.id, v); paintRow(v); });
+        const toggle = h('button', {
+          type: 'button', class: 'mix-icon',
+          onclick: () => {
+            const v = savedMix()[snd.id] ?? 0;
+            setLevel(snd.id, v > 0 ? 0 : last[snd.id] ?? 0.5);
+            sync();
+          },
+        }, icon(snd.icon, 22));
+        const row = h('div', { class: 'mix-row', style: `--c:${snd.color}` },
+          toggle, h('div', { class: 'mix-name' }, snd.label), sl.el);
+        function paintRow(v) {
+          row.classList.toggle('on', v > 0);
+          toggle.setAttribute('aria-label', `${v > 0 ? 'Couper' : 'Remettre'} : ${snd.label}`);
+          toggle.setAttribute('aria-pressed', String(v > 0));
+        }
+        function sync() { const v = savedMix()[snd.id] ?? 0; sl.show(v); paintRow(v); }
+        return { el: row, sync };
       });
-      const row = h('label', { class: `mix-row m-${snd.id}` },
-        h('span', { class: 'mix-icon' }, icon(snd.icon, 22)),
-        h('span', { class: 'mix-text' }, h('span', { class: 'mix-name' }, snd.label), h('span', { class: 'mix-hint' }, snd.hint)),
-        range);
-      function set(v) {
-        range.style.setProperty('--v', `${Math.round(v * 100)}%`);
-        row.classList.toggle('on', v > 0);
-      }
-      return { el: row, sync: () => { const v = savedMix()[snd.id] ?? 0; range.value = Math.round(v * 100); set(v); } };
-    });
+      rowsEl.replaceChildren(...(rows.length ? rows.map(r => r.el)
+        : [h('p', { class: 'mix-empty' }, 'Aucun son choisi pour l’instant.')]));
+    }
 
     const timer = h('div', { class: 'mix-timer' });
     const toggle = h('button', {
@@ -134,34 +199,28 @@ export function relaxScreen(root, { signal }) {
       onclick: () => { if (mixer.playing) mixer.stop(); else playSounds(); },
     });
     const state = h('p', { class: 'mix-state', role: 'status' });
+    const choose = h('button', { type: 'button', class: 'btn btn-ghost btn-block mix-choose', onclick: () => openLibrary(() => { buildRows(); update(); }) });
     const dark = h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: openBlack }, icon('moon', 20), 'Écran noir');
-    const reset = h('button', {
-      type: 'button', class: 'link-btn mix-reset',
-      onclick: () => {
-        store.setSetting('relaxMix', {});
-        SOUNDS.forEach(s => mixer.setLevel(s.id, 0));
-        mixer.stop(0.4);
-        update();
-      },
-    }, 'Tout remettre à zéro');
 
     function update() {
       const on = mixer.playing;
       rows.forEach(r => r.sync());
+      const n = Object.keys(savedMix()).length;
       toggle.replaceChildren(icon(on ? 'pause' : 'play', 28));
       toggle.setAttribute('aria-label', on ? 'Couper les sons' : 'Lancer les sons');
       toggle.classList.toggle('on', on);
       state.replaceChildren(
         h('strong', {}, on ? 'Les sons jouent' : 'Sons coupés'),
-        h('span', {}, on ? remaining() : 'Mélange-les comme tu veux.'));
+        h('span', {}, on ? `${n} son${n > 1 ? 's' : ''} · ${remaining().toLowerCase()}` : 'Glisse un curseur pour régler un volume.'));
+      choose.replaceChildren(icon('plus', 20), shown.size ? 'Ajouter ou retirer des sons' : 'Choisir des sons');
       dark.hidden = !on;
-      reset.hidden = !Object.keys(savedMix()).length;
       timer.replaceChildren(segmented(TIMERS.map(m => ({ value: m, label: timerLabel(m) })), store.settings.relaxMinuterie, m => {
         store.setSetting('relaxMinuterie', m);
         mixer.setTimer(m);
         update();
       }));
     }
+    buildRows();
     update();
 
     return {
@@ -170,13 +229,48 @@ export function relaxScreen(root, { signal }) {
         h('div', { class: 'mix-head' },
           toggle,
           h('div', {}, h('h2', { id: 'mix-title' }, 'Sons d’ambiance'), state)),
-        h('div', { class: 'mix-rows' }, rows.map(r => r.el)),
+        rowsEl,
+        choose,
         h('div', { class: 'mix-foot' },
           h('div', { class: 'mix-label' }, 'Minuteur', h('span', {}, 'À la fin, le son s’éteint doucement et l’écran peut se mettre en veille.')),
           timer,
-          dark,
-          reset)),
+          dark)),
     };
+  }
+
+  // Bibliothèque : tous les sons en tuiles, par famille. Un toucher ajoute le son au mélange
+  // (on l'entend tout de suite), un autre le retire.
+  function openLibrary(onClose) {
+    if (sheet) return;
+    const count = h('p', { class: 'sheet-count', role: 'status' });
+    const tiles = [];
+    const paintTiles = () => {
+      tiles.forEach(({ snd, el }) => el.setAttribute('aria-pressed', String(shown.has(snd.id))));
+      count.textContent = shown.size ? `${shown.size} son${shown.size > 1 ? 's' : ''} dans ton mélange` : 'Touche un son pour l’écouter';
+    };
+    const close = () => { sheet?.remove(); sheet = null; onClose(); };
+    sheet = h('div', { class: 'sheet nuit', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choisir des sons' },
+      h('div', { class: 'sheet-inner' },
+        h('header', { class: 'sheet-head' },
+          h('div', {}, h('h2', {}, 'Choisir des sons'), count),
+          h('button', { type: 'button', class: 'btn btn-sunset sheet-done', onclick: close }, 'Terminé')),
+        GROUPS.map(g => [
+          h('h3', { class: 'mix-group' }, g.title),
+          h('div', { class: 'son-tiles' }, g.sounds.map(snd => {
+            const el = h('button', {
+              type: 'button', class: 'son-tile', style: `--c:${snd.color}`,
+              onclick: () => {
+                if (shown.has(snd.id)) { shown.delete(snd.id); setLevel(snd.id, 0); }
+                else { shown.add(snd.id); setLevel(snd.id, last[snd.id] ?? 0.5); }
+                paintTiles();
+              },
+            }, icon(snd.icon, 26), h('span', {}, snd.label));
+            tiles.push({ snd, el });
+            return el;
+          })),
+        ])));
+    paintTiles();
+    document.body.append(sheet);
   }
 
   // Écran noir : l'écran reste allumé mais éteint à l'œil, pour que le son ne soit jamais coupé
@@ -262,10 +356,12 @@ export function relaxScreen(root, { signal }) {
       for (const [inS, outS] of plan) {
         const y = 84 + 40 * (done / total); // à chaque respiration, le soleil se rapproche de l'horizon
         label.textContent = 'Inspire';
+        if (store.settings.relaxCarillon) breathCue(true);
         scene.sun(y - 12, 1.1, inS);
         amb?.wave(inS, outS);
         await waitUntil(t += inS * 1000, sig);
         label.textContent = 'Expire';
+        if (store.settings.relaxCarillon) breathCue(false);
         scene.sun(y + 2, 0.94, outS);
         await waitUntil(t += outS * 1000, sig);
         done += inS + outS;
@@ -278,7 +374,7 @@ export function relaxScreen(root, { signal }) {
     ctrl = null;
     amb?.stop(8);
     amb = null;
-    if (store.settings.relaxVagues) chime({ base: 220, vol: 0.08 });
+    if (store.settings.relaxCarillon) chime({ base: 220, vol: 0.08 });
     end(Math.round(seconds / 60));
   }
 
