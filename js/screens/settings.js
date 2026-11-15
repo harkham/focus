@@ -1,12 +1,13 @@
 // Réglages : apparence, sons, options des exercices, sauvegarde des données, installation.
 import { h, segmented } from '../ui.js';
 import { store, dayKey } from '../store.js';
-import { canSpeak, frenchVoices, say, unlockAudio } from '../audio.js';
+import { canSpeak } from '../audio.js';
 import { icon } from '../icons.js';
 import { EXERCISES } from '../exercises/index.js';
 import { planFor, planMinutes } from './seance.js';
 import { isStandalone } from './home.js';
-import { planEditor, formatHeure, EARLY } from '../soir.js';
+import { DUREES } from '../relax.js';
+import { CREDITS } from '../sons.js';
 
 export function applyTheme() {
   const t = store.settings.theme;
@@ -46,11 +47,10 @@ async function exportData() {
 function seancePicker(render) {
   const chosen = store.settings.seanceExercises;
   const plan = planFor(chosen);
-  const ordered = [...EXERCISES.filter(e => e.id === 'respiration'), ...EXERCISES.filter(e => e.id !== 'respiration')];
   return h('div', { class: 'group' },
     h('div', { class: 'group-title' }, 'Séance du jour'),
     h('div', { class: 'rows' },
-      ordered.map(ex => {
+      EXERCISES.map(ex => {
         const on = chosen.includes(ex.id);
         return h('label', { class: `row pick t-${ex.id}` },
           h('span', { class: 'pick-icon' }, icon(ex.icon, 20)),
@@ -67,58 +67,21 @@ function seancePicker(render) {
       }),
       h('div', { class: 'row pick-total' },
         h('div', {}, `${plan.length} exercice${plan.length > 1 ? 's' : ''}, une fois chacun`,
-          h('div', { class: 'hint' }, `Environ ${planMinutes(plan)} minutes. La respiration ouvre la séance.`)))));
+          h('div', { class: 'hint' }, `Environ ${planMinutes(plan)} minutes.`)))));
 }
 
-// Liste déroulante aux couleurs de l'app (le menu lui-même reste celui du système).
-function select(choices, value, onChange, label) {
-  return h('div', { class: 'select' },
-    h('select', { 'aria-label': label, onchange: e => onChange(e.target.value) },
-      choices.map(c => h('option', { value: c.value, selected: c.value === value }, c.label))),
-    icon('chevronDown', 18));
-}
-
-// Atterrissage du soir : heure, activité d'après, exercice pour décrocher, voix et sons.
-function soirGroup(render) {
-  const s = store.settings;
-  const ed = planEditor(render);
-  const voices = frenchVoices();
-  const exChoices = [
-    ...EXERCISES.filter(e => e.id !== 'respiration').map(e => ({ value: e.id, label: e.id === 'lecture' ? 'Lecture flash (une histoire)' : e.title })),
-    { value: '', label: 'Aucun : commencer par la respiration' },
-  ];
-  const test = () => {
-    unlockAudio();
-    say('Bonsoir. C’est moi qui te guiderai pendant l’atterrissage, quand l’écran sera noir.', { voiceName: store.settings.soirVoixNom });
-  };
+// Relaxation : durée de la respiration, sons qui l'accompagnent.
+function relaxGroup(render) {
   return h('div', { class: 'group' },
-    h('div', { class: 'group-title' }, 'Atterrissage du soir'),
+    h('div', { class: 'group-title' }, 'Relaxation'),
     h('div', { class: 'rows' },
-      row('Heure d’atterrissage', `Proposé à partir de ${EARLY} minutes avant`, ed.time),
-      row('Ensuite', 'Ce que tu fais une fois le téléphone posé', ed.apres, true),
-      row('Pour décrocher', 'Un exercice court qui prend toute ton attention', select(exChoices, s.soirExercice, v => { store.setSetting('soirExercice', v); render(); }, 'Exercice pour décrocher'), true),
-      row('Relaxation guidée à la voix', canSpeak ? 'Pendant que l’écran est noir' : 'Synthèse vocale indisponible sur cet appareil', toggle('soirVoix', render)),
-      s.soirVoix && voices.length > 0 && row('Voix', null, h('div', { class: 'voice-pick' },
-        voices.length > 1 && select([{ value: '', label: `Automatique (${voices[0].name})` }, ...voices.map(v => ({ value: v.name, label: v.name }))],
-          s.soirVoixNom, v => store.setSetting('soirVoixNom', v), 'Voix'),
-        h('button', { type: 'button', class: 'btn btn-ghost', onclick: test }, 'Écouter')), true),
-      row('Vagues et carillon', 'Pendant la respiration et la relaxation', toggle('soirSon')),
-      row('Ouvrir sur l’atterrissage le soir', 'Quand tu lances Focus à l’heure prévue', toggle('soirOuvrir')),
-    ),
-    h('p', { class: 'muted small group-note' },
-      `Pour ne pas laisser filer l’heure, mets une alarme à ${formatHeure(s.soirHeure)} sur ton téléphone. Et active son mode coucher (écran en noir et blanc) : les vidéos deviennent beaucoup moins attirantes.`));
+      row('Durée de la respiration', null, choice('relaxDuree', DUREES.map(m => ({ value: m, label: `${m} min` })), render), true),
+      row('Vagues et carillon', 'Pendant la respiration, si aucun son d’ambiance ne joue', toggle('relaxVagues')),
+    ));
 }
 
-export function settingsScreen(root, { signal } = {}) {
+export function settingsScreen(root) {
   render();
-  // Les voix arrivent parfois après l'ouverture de l'écran.
-  let voiceCount = frenchVoices().length;
-  if (canSpeak && signal) {
-    speechSynthesis.addEventListener('voiceschanged', () => {
-      const n = frenchVoices().length;
-      if (n !== voiceCount) { voiceCount = n; render(); }
-    }, { signal });
-  }
 
   function render() {
     const status = h('p', { class: 'muted small', role: 'status' });
@@ -167,7 +130,7 @@ export function settingsScreen(root, { signal } = {}) {
 
       seancePicker(render),
 
-      soirGroup(render),
+      relaxGroup(render),
 
       h('div', { class: 'group' },
         h('div', { class: 'group-title' }, 'N-back'),
@@ -215,7 +178,8 @@ export function settingsScreen(root, { signal } = {}) {
           h('p', {}, h('strong', {}, 'Android (Chrome) : '), 'menu ⋮, puis « Installer l’application ».'),
           h('p', { class: 'muted' }, 'Une fois installée, elle s’ouvre en plein écran et marche sans connexion.'))),
 
-      h('p', { class: 'muted small center about' }, 'Focus, version 1.6'),
+      h('p', { class: 'muted small center about' }, 'Focus, version 1.7'),
+      h('p', { class: 'muted small center credits' }, `Sons d’ambiance. ${CREDITS}`),
     ));
   }
 }

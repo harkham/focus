@@ -8,18 +8,15 @@ const DEFAULT_SETTINGS = {
   nbackTrialMs: 3000,
   nbackLetters: 'voice', // 'voice' | 'visual'
   calcDuration: 90,
-  seanceExercises: ['respiration', 'nback', 'sequence', 'calcul', 'lecture'], // exercices de la séance du jour
+  seanceExercises: ['nback', 'sequence', 'calcul', 'lecture'], // exercices de la séance du jour
   lectureTexts: 2,
   lectureText: '', // texte collé pour la lecture flash « Mon texte »
   lecturePos: 0, // mot où reprendre ce texte
-  // Atterrissage du soir
-  soirHeure: '22:30',
-  soirApres: 'Lire un livre au lit', // ce qu'on fait une fois le téléphone posé
-  soirExercice: 'lecture', // exercice pour décrocher ('' : aucun)
-  soirVoix: true, // relaxation guidée à la voix
-  soirVoixNom: '', // '' : la meilleure voix française disponible
-  soirSon: true, // vagues et carillon
-  soirOuvrir: true, // le soir, l'appli s'ouvre sur l'atterrissage
+  // Relaxation
+  relaxDuree: 3, // minutes de respiration
+  relaxVagues: true, // vagues et carillon pendant la respiration
+  relaxMix: { pluie: 0.6 }, // sons d'ambiance : volume de chaque son, de 0 à 1
+  relaxMinuterie: 30, // arrêt automatique des sons, en minutes (0 : sans fin)
   opts: {}, // dernières options choisies, par exercice
 };
 
@@ -27,14 +24,12 @@ function fresh() {
   return {
     version: 1,
     createdAt: Date.now(),
-    settings: { ...DEFAULT_SETTINGS, opts: {} },
+    settings: { ...DEFAULT_SETTINGS, relaxMix: { ...DEFAULT_SETTINGS.relaxMix }, opts: {} },
     levels: {},
     sessions: [],
     checkins: [],
     seances: [],
     seanceDraft: null, // séance du jour commencée mais pas finie
-    soirs: [], // atterrissages : { night, at, heure, apres, ex, flipped, done }
-    soirPlan: null, // engagement pris dans la journée pour le soir : { day, at }
   };
 }
 
@@ -42,22 +37,26 @@ function normalize(d) {
   const base = fresh();
   if (!d || typeof d !== 'object') return base;
   const settings = { ...base.settings, ...(d.settings || {}), opts: { ...(d.settings?.opts || {}) } };
-  // Version 1.3 : un simple interrupteur pour la respiration en début de séance.
-  if (settings.seanceBreath === false && !d.settings?.seanceExercises) {
-    settings.seanceExercises = settings.seanceExercises.filter(id => id !== 'respiration');
+  // Version 1.7 : l'exercice Respiration et l'atterrissage du soir ont laissé la place au mode
+  // Relaxation (respiration au soleil couchant et sons d'ambiance).
+  if (Array.isArray(settings.seanceExercises)) {
+    const ids = settings.seanceExercises.filter(id => id !== 'respiration');
+    settings.seanceExercises = ids.length ? ids : [...base.settings.seanceExercises];
   }
-  delete settings.seanceBreath;
+  if (d.settings?.relaxVagues == null && typeof d.settings?.soirSon === 'boolean') settings.relaxVagues = d.settings.soirSon;
+  for (const k of Object.keys(settings)) if (k.startsWith('soir') || k === 'seanceBreath') delete settings[k];
+  delete settings.opts.respiration;
+  settings.relaxMix = { ...(d.settings?.relaxMix && typeof d.settings.relaxMix === 'object' ? d.settings.relaxMix : base.settings.relaxMix) };
+  const { soirs, soirPlan, ...rest } = d; // anciennes données de l'atterrissage
   return {
     ...base,
-    ...d,
+    ...rest,
     settings,
     levels: { ...(d.levels || {}) },
     sessions: Array.isArray(d.sessions) ? d.sessions : [],
     checkins: Array.isArray(d.checkins) ? d.checkins : [],
     seances: Array.isArray(d.seances) ? d.seances : [],
-    seanceDraft: d.seanceDraft && typeof d.seanceDraft === 'object' ? d.seanceDraft : null,
-    soirs: Array.isArray(d.soirs) ? d.soirs : [],
-    soirPlan: d.soirPlan && typeof d.soirPlan === 'object' ? d.soirPlan : null,
+    seanceDraft: d.seanceDraft && typeof d.seanceDraft === 'object' && !d.seanceDraft.ids?.includes('respiration') ? d.seanceDraft : null,
   };
 }
 
@@ -126,21 +125,6 @@ export const store = {
 
   get seanceDraft() { return data.seanceDraft; },
   setSeanceDraft(d) { data.seanceDraft = d; save(); },
-
-  // Un atterrissage par soirée (le dernier compte si on le refait).
-  get soirs() { return data.soirs; },
-  soirFor(night) { return data.soirs.find(s => s.night === night); },
-  saveSoir(rec) {
-    data.soirs = data.soirs.filter(s => s.night !== rec.night);
-    data.soirs.push(rec);
-    save();
-  },
-  updateSoir(night, patch) {
-    const rec = data.soirs.find(s => s.night === night);
-    if (rec) { Object.assign(rec, patch); save(); }
-  },
-  get soirPlan() { return data.soirPlan; },
-  setSoirPlan(p) { data.soirPlan = p; save(); },
 
   exportJSON() { return JSON.stringify(data, null, 2); },
   importJSON(text) {

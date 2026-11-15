@@ -1,10 +1,10 @@
-// Sons de réponse (Web Audio), vibrations et voix (synthèse vocale).
+// Sons de réponse (Web Audio), vibrations, voix des lettres du N-back, et sons de la respiration (mode Relaxation).
 import { store } from './store.js';
 
 const hasWindow = typeof window !== 'undefined';
 let ctx = null;
 
-function audioCtx() {
+export function audioCtx() {
   if (!ctx && hasWindow) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) ctx = new AC();
@@ -80,27 +80,23 @@ export function speak(text) {
   speechSynthesis.speak(u);
 }
 
-// ---------- Atterrissage du soir : vagues, carillon, voix lente ----------
-// Ces sons font partie du rituel : ils suivent le réglage de l'atterrissage, pas les « sons de réponse ».
+// ---------- Relaxation : vagues et carillon de la respiration ----------
+// Ces sons suivent le réglage de la relaxation, pas les « sons de réponse ».
 
 const AMBIENCE_VOL = 0.7;
 
 // Garde la valeur atteinte par un paramètre avant de programmer une nouvelle rampe.
-function hold(param, t) {
+export function hold(param, t) {
   if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(t);
   else { param.cancelScheduledValues(t); param.setValueAtTime(param.value, t); }
 }
 
-// Bruit rose en boucle (filtre de Paul Kellet), fondu sur lui-même pour que la boucle ne s'entende pas.
-function pinkNoise(c, seconds) {
-  const len = Math.round(c.sampleRate * seconds);
-  const fade = Math.round(c.sampleRate * 0.5);
-  const buf = c.createBuffer(2, len, c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch);
-    const tail = new Float32Array(fade);
+// Générateurs de bruit, échantillon par échantillon : blanc, rose (filtre de Paul Kellet), brun.
+const NOISE = {
+  white: () => () => Math.random() * 2 - 1,
+  pink: () => {
     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < len + fade; i++) {
+    return () => {
       const w = Math.random() * 2 - 1;
       b0 = 0.99886 * b0 + w * 0.0555179;
       b1 = 0.99332 * b1 + w * 0.0750759;
@@ -110,6 +106,29 @@ function pinkNoise(c, seconds) {
       b5 = -0.7616 * b5 - w * 0.016898;
       const v = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
       b6 = w * 0.115926;
+      return v;
+    };
+  },
+  brown: () => {
+    let b = 0;
+    return () => {
+      b = (b + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      return b * 3.5;
+    };
+  },
+};
+
+// Bruit en boucle, fondu sur lui-même pour que la boucle ne s'entende pas.
+export function noiseLoop(c, seconds, kind = 'pink') {
+  const len = Math.round(c.sampleRate * seconds);
+  const fade = Math.round(c.sampleRate * 0.5);
+  const buf = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    const tail = new Float32Array(fade);
+    const next = NOISE[kind]();
+    for (let i = 0; i < len + fade; i++) {
+      const v = next();
       if (i < len) d[i] = v; else tail[i - len] = v;
     }
     for (let i = 0; i < fade; i++) {
@@ -127,7 +146,7 @@ export function ambience() {
   if (!c) return null;
   if (c.state === 'suspended') c.resume().catch(() => {});
   const src = c.createBufferSource();
-  src.buffer = pinkNoise(c, 7);
+  src.buffer = noiseLoop(c, 7);
   src.loop = true;
   const lp = c.createBiquadFilter();
   lp.type = 'lowpass';
@@ -140,39 +159,22 @@ export function ambience() {
   src.connect(lp).connect(swell).connect(master).connect(c.destination);
   src.start();
   master.gain.exponentialRampToValueAtTime(AMBIENCE_VOL, c.currentTime + 3);
-  let timer = 0;
   let stopped = false;
 
-  function wave(inS, outS) {
-    if (stopped) return;
-    const t = c.currentTime;
-    hold(swell.gain, t);
-    hold(lp.frequency, t);
-    swell.gain.linearRampToValueAtTime(1, t + inS);
-    swell.gain.linearRampToValueAtTime(0.2, t + inS + outS);
-    lp.frequency.linearRampToValueAtTime(1100, t + inS);
-    lp.frequency.linearRampToValueAtTime(320, t + inS + outS);
-  }
-
   return {
-    wave,
-    // Vagues régulières, sans les déclencher une à une (pendant la relaxation).
-    autoWaves(inS = 4, outS = 8) {
-      clearInterval(timer);
-      wave(inS, outS);
-      timer = setInterval(() => wave(inS, outS), (inS + outS) * 1000);
-    },
-    // Volume relatif (1 : normal), par exemple plus bas pendant que la voix parle.
-    volume(v, seconds = 1.2) {
+    wave(inS, outS) {
       if (stopped) return;
       const t = c.currentTime;
-      hold(master.gain, t);
-      master.gain.exponentialRampToValueAtTime(Math.max(0.0001, v * AMBIENCE_VOL), t + seconds);
+      hold(swell.gain, t);
+      hold(lp.frequency, t);
+      swell.gain.linearRampToValueAtTime(1, t + inS);
+      swell.gain.linearRampToValueAtTime(0.2, t + inS + outS);
+      lp.frequency.linearRampToValueAtTime(1100, t + inS);
+      lp.frequency.linearRampToValueAtTime(320, t + inS + outS);
     },
     stop(fade = 2) {
       if (stopped) return;
       stopped = true;
-      clearInterval(timer);
       const t = c.currentTime;
       hold(master.gain, t);
       master.gain.exponentialRampToValueAtTime(0.0001, t + fade);
@@ -199,60 +201,11 @@ export function chime({ base = 294, vol = 0.1 } = {}) {
   }
 }
 
-// Sur iPhone, le son du rituel doit passer même quand le téléphone est en mode silencieux.
+// Sur iPhone, le son de la relaxation doit passer même quand le téléphone est en mode silencieux.
 export function playbackSession(on) {
   try {
     if (hasWindow && navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto';
   } catch {
     // Non pris en charge : rien à faire.
   }
-}
-
-// Voix françaises, les plus naturelles d'abord (les voix « fantaisie » d'Apple en dernier).
-const NOVELTY = /grand|eddy|\bflo\b|reed|rocko|sandy|shelley|bahh|bells|boing|bubbles|cellos|wobble|organ|trinoids|whisper|zarvox|jester|superstar|albert|news|junior|ralph|fred|kathy/i;
-export function frenchVoices() {
-  if (!canSpeak) return [];
-  const score = v => (/^fr[-_]FR$/i.test(v.lang) ? 4 : 0)
-    + (/premium|enhanced|amélioré|natural|neural|siri/i.test(v.name) ? 3 : 0)
-    + (/google/i.test(v.name) ? 2 : 0)
-    + (v.localService ? 1 : 0)
-    - (NOVELTY.test(v.name) ? 10 : 0);
-  return speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)).sort((a, b) => score(b) - score(a));
-}
-
-let utterance = null; // gardé en mémoire : sinon Chrome peut l'oublier en route et ne jamais signaler la fin
-
-// Parle lentement et attend la fin de la phrase. Rejette (AbortError) si le signal est déclenché.
-export function say(text, { signal, voiceName = '', rate = 0.9 } = {}) {
-  return new Promise((resolve, reject) => {
-    const abort = () => new DOMException('Interrompu', 'AbortError');
-    if (signal?.aborted) return reject(abort());
-    if (!canSpeak) return resolve();
-    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-    const voices = frenchVoices();
-    const v = voices.find(x => x.name === voiceName) || voices[0];
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = v?.lang || 'fr-FR';
-    try { if (v) u.voice = v; } catch { /* voix refusée : celle par défaut pour la langue */ }
-    u.rate = rate;
-    u.pitch = 0.95;
-    utterance = u;
-    // Filet de sécurité : certains navigateurs oublient de signaler la fin de la phrase.
-    const guard = setTimeout(done, 4000 + text.length * 120);
-    function done() {
-      clearTimeout(guard);
-      signal?.removeEventListener('abort', onAbort);
-      if (utterance === u) utterance = null;
-      resolve();
-    }
-    function onAbort() {
-      clearTimeout(guard);
-      speechSynthesis.cancel();
-      reject(abort());
-    }
-    u.onend = done;
-    u.onerror = done;
-    signal?.addEventListener('abort', onAbort, { once: true });
-    speechSynthesis.speak(u);
-  });
 }

@@ -5,7 +5,6 @@ import { lineChart, niceTicks } from '../charts.js';
 import { EXERCISES, describeOpts } from '../exercises/index.js';
 import { CHECKIN } from './seance.js';
 import { dayScores, compareBy, MIN_DAYS } from '../bilan.js';
-import { nightKey, clockMinutes, formatHeure, formatClock, soirStreak } from '../soir.js';
 
 // Niveau le plus haut atteint pendant la séance (la jauge peut le faire monter en cours de route).
 const reached = s => s.data?.maxLevel ?? s.level;
@@ -81,91 +80,6 @@ function calendar(sessions, seances) {
     detail);
 }
 
-// Atterrissages des 14 derniers soirs : à quelle heure le téléphone a été posé, face à l'heure prévue.
-// Le temps s'écoule vers le bas, comme la soirée : un point plus haut, c'est un atterrissage plus tôt.
-const NIGHTS = 14;
-const WEEKDAY = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-const NS = 'http://www.w3.org/2000/svg';
-function svgEl(tag, attrs = {}, text) {
-  const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  if (text != null) el.textContent = text;
-  return el;
-}
-// Heure de l'horloge en minutes depuis minuit le soir même (après minuit : au-delà de 1440).
-// Calculée sur l'horloge locale, pour rester juste les soirs de changement d'heure.
-function landedMinutes(rec) {
-  const d = new Date(rec.at);
-  const m = d.getHours() * 60 + d.getMinutes();
-  return dayKey(d) === rec.night ? m : m + 1440;
-}
-const clockLabel = m => formatHeure(`${Math.floor(m / 60) % 24}:${m % 60}`);
-
-function soirCard(soirs) {
-  const last = parseDay(nightKey());
-  const nights = Array.from({ length: NIGHTS }, (_, k) => {
-    const d = new Date(last);
-    d.setDate(d.getDate() - (NIGHTS - 1 - k));
-    const key = dayKey(d);
-    return { d, key, rec: soirs.find(s => s.night === key) };
-  });
-  const recs = nights.filter(n => n.rec);
-  const planned = clockMinutes(store.settings.soirHeure);
-  const times = recs.map(n => landedMinutes(n.rec));
-  const sorted = [...times].sort((a, b) => a - b);
-  const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null;
-
-  const stat = (value, label) => h('div', { class: 'stat' }, h('div', { class: 'stat-value' }, value), h('div', { class: 'stat-label' }, label));
-  const n = soirStreak(soirs);
-  const stats = h('div', { class: 'stats soir-stats' },
-    stat(n, n > 1 ? 'soirs d’affilée' : 'soir d’affilée'),
-    stat(`${recs.length}/${NIGHTS}`, 'derniers soirs'),
-    stat(median == null ? '–' : clockLabel(median), 'heure médiane'));
-
-  // Échelle horaire : de l'heure ronde avant le plus tôt à l'heure ronde après le plus tard.
-  const lo = Math.floor((Math.min(planned, ...times) - 20) / 60) * 60;
-  const hi = Math.max(lo + 120, Math.ceil((Math.max(planned, ...times) + 20) / 60) * 60);
-  const W = 340, H = 168, L = 40, R = 10, T = 10, B = 26;
-  const col = (W - L - R) / NIGHTS;
-  const X = i => L + col * (i + 0.5);
-  const Y = m => T + ((m - lo) / (hi - lo)) * (H - T - B);
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Heure d’atterrissage des ${NIGHTS} derniers soirs` });
-  const step = hi - lo > 240 ? 120 : 60;
-  for (let m = lo; m <= hi; m += step) {
-    svg.append(svgEl('line', { x1: L, x2: W - R, y1: Y(m), y2: Y(m), class: 'grid' }));
-    svg.append(svgEl('text', { x: L - 8, y: Y(m), class: 'tick', 'text-anchor': 'end', 'dominant-baseline': 'middle' }, clockLabel(m)));
-  }
-  svg.append(svgEl('line', { x1: L, x2: W - R, y1: Y(planned), y2: Y(planned), class: 'planned' }));
-  const detail = h('p', { class: 'cal-detail muted small' }, 'Touche un soir pour le détail.');
-  const cols = [];
-  nights.forEach((nt, i) => {
-    const isTonight = i === NIGHTS - 1;
-    svg.append(svgEl('text', { x: X(i), y: H - 8, class: `tick${isTonight ? ' now' : ''}`, 'text-anchor': 'middle' }, WEEKDAY[nt.d.getDay()]));
-    if (nt.rec) svg.append(svgEl('circle', { cx: X(i), cy: Y(landedMinutes(nt.rec)), r: 5.5, class: 'night-dot' }));
-    const hit = svgEl('rect', { x: X(i) - col / 2, y: 0, width: col, height: H, fill: 'transparent', class: 'night-hit' });
-    hit.addEventListener('pointerdown', () => {
-      cols.forEach(c => c.classList.remove('sel'));
-      hit.classList.add('sel');
-      const day = formatLong(nt.d);
-      if (!nt.rec) { detail.textContent = `${day} : pas d’atterrissage`; return; }
-      const gap = landedMinutes(nt.rec) - clockMinutes(nt.rec.heure ?? store.settings.soirHeure);
-      const vs = Math.abs(gap) <= 5 ? 'pile à l’heure prévue'
-        : gap > 0 ? `${gap} min après l’heure prévue` : `${-gap} min avant l’heure prévue`;
-      detail.textContent = `${day} : téléphone posé à ${formatClock(nt.rec.at)}, ${vs}${nt.rec.done ? '' : ' (relaxation écourtée)'}`;
-    });
-    cols.push(hit);
-  });
-  svg.prepend(...cols);
-
-  return h('div', { class: 'card soir-progress nuit' },
-    stats,
-    h('div', { class: 'chart night-chart' }, svg),
-    h('div', { class: 'cal-legend' },
-      h('span', {}, h('i', { class: 'key-dot' }), 'Téléphone posé'),
-      h('span', {}, h('i', { class: 'key-line' }), `Heure prévue (${formatHeure(store.settings.soirHeure)})`)),
-    detail);
-}
-
 // Comment formuler chaque question du ressenti, côté bas (1-2) et côté haut (4-5).
 const MOODS = {
   sommeil: { name: 'Sommeil', low: 'après une mauvaise nuit', high: 'après une bonne nuit' },
@@ -225,7 +139,7 @@ export function progressScreen(root) {
   const screen = h('div', { class: 'screen wide' }, h('h1', {}, 'Progrès'));
   root.replaceChildren(screen);
 
-  if (!sessions.length && !store.soirs.length) {
+  if (!sessions.length) {
     screen.append(h('div', { class: 'card empty' },
       h('p', {}, 'Rien pour l’instant. Fais ta première séance, tes progrès apparaîtront ici.'),
       h('a', { class: 'btn btn-primary', href: '#/seance' }, 'Commencer la séance du jour')));
@@ -242,8 +156,6 @@ export function progressScreen(root) {
     stat(formatDuration(total), 'd’entraînement')));
 
   screen.append(calendar(sessions, store.seances));
-
-  if (store.soirs.length) screen.append(h('h2', { class: 'section-title' }, 'Atterrissages du soir'), soirCard(store.soirs));
 
   const charts = CHARTS.flatMap(c => {
     const pts = bestPerDay(sessions.filter(s => s.levelKey === c.key), c.y);

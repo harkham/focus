@@ -8,9 +8,8 @@ import { stroop } from './stroop.js';
 import { schulte } from './schulte.js';
 import { suivi } from './suivi.js';
 import { veille } from './veille.js';
-import { respiration } from './respiration.js';
 
-export const EXERCISES = [nback, sequence, calcul, lecture, gonogo, stroop, schulte, suivi, veille, respiration];
+export const EXERCISES = [nback, sequence, calcul, lecture, gonogo, stroop, schulte, suivi, veille];
 
 export function describeOpts(ex, opts) {
   return ex.options

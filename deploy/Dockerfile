@@ -6,3 +6,4 @@ COPY css /usr/share/nginx/html/css
 COPY fonts /usr/share/nginx/html/fonts
 COPY icons /usr/share/nginx/html/icons
 COPY js /usr/share/nginx/html/js
+COPY sons /usr/share/nginx/html/sons

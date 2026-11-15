@@ -119,8 +119,7 @@ function readerUI(body, wpm) {
 }
 
 const wordCount = text => tokenize(text).length;
-// Nombre de textes : réglage général, sauf pendant l'atterrissage du soir (une seule histoire).
-const textCount = o => o?.texts ?? store.settings.lectureTexts;
+const textCount = () => store.settings.lectureTexts;
 const nf = new Intl.NumberFormat('fr-FR');
 
 export const lecture = {
@@ -133,7 +132,6 @@ export const lecture = {
   ],
   defaults: { source: 'histoires' },
   seanceOpts: o => ({ ...o, source: 'histoires' }), // la séance mesure la compréhension
-  soirOpts: o => ({ ...o, source: 'histoires', texts: 1 }),
   levelKey: () => 'lecture',
   defaultLevel: () => 250,
   levelName: 'Vitesse',

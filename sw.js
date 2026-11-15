@@ -1,6 +1,6 @@
 // Service worker : met toute l'app en cache pour qu'elle marche hors connexion.
 // À CHAQUE MISE À JOUR DU SITE : augmenter VERSION (sinon les appareils gardent l'ancienne).
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const CACHE = `focus-${VERSION}`;
 const ASSETS = [
   './',
@@ -17,7 +17,8 @@ const ASSETS = [
   'js/bilan.js',
   'js/gauge.js',
   'js/runner.js',
-  'js/soir.js',
+  'js/relax.js',
+  'js/sons.js',
   'js/exercises/index.js',
   'js/exercises/nback.js',
   'js/exercises/sequence.js',
@@ -29,13 +30,18 @@ const ASSETS = [
   'js/exercises/schulte.js',
   'js/exercises/suivi.js',
   'js/exercises/veille.js',
-  'js/exercises/respiration.js',
   'js/screens/home.js',
   'js/screens/exercise.js',
   'js/screens/seance.js',
   'js/screens/progress.js',
   'js/screens/settings.js',
-  'js/screens/soir.js',
+  'js/screens/relax.js',
+  'sons/pluie.m4a',
+  'sons/vagues.m4a',
+  'sons/vent.m4a',
+  'sons/feu.m4a',
+  'sons/ruisseau.m4a',
+  'sons/nuit.m4a',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',

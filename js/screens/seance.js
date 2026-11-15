@@ -7,16 +7,12 @@ import { store, streak, dayKey } from '../store.js';
 import { sfx } from '../audio.js';
 import { runExercise, resultView } from '../runner.js';
 import { EXERCISES, describeOpts } from '../exercises/index.js';
-import { engagementCard } from '../soir.js';
 
 const BY_ID = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
-const WARMUP = 'respiration'; // ouvre la séance quand elle est choisie
 
-// Programme du jour : les exercices choisis, dans l'ordre du catalogue, la respiration en premier.
+// Programme du jour : les exercices choisis, dans l'ordre du catalogue.
 export function planFor(ids = store.settings.seanceExercises) {
-  const chosen = EXERCISES.filter(e => ids.includes(e.id));
-  return [...chosen.filter(e => e.id === WARMUP), ...chosen.filter(e => e.id !== WARMUP)]
-    .map(ex => ({ ex, warmup: ex.id === WARMUP }));
+  return EXERCISES.filter(e => ids.includes(e.id)).map(ex => ({ ex }));
 }
 
 const optsFor = ex => {
@@ -80,11 +76,11 @@ export function seanceScreen(root, { signal }) {
   }
 
   function resumeChoice(d) {
-    plan = d.ids.map(id => ({ ex: BY_ID[id], warmup: id === WARMUP }));
+    plan = d.ids.map(id => ({ ex: BY_ID[id] }));
     done = d.done ?? [];
     const cur = plan[d.i];
     if (!cur) return finish();
-    const rings = plan.filter(s => !s.warmup).map(s => ({
+    const rings = plan.map(s => ({
       id: s.ex.id,
       f: done.some(x => x.id === s.ex.id && !x.skipped) ? 1 : 0,
     }));
@@ -133,7 +129,7 @@ export function seanceScreen(root, { signal }) {
 
   function step(i) {
     if (i >= plan.length) return finish();
-    const { ex, warmup } = plan[i];
+    const { ex } = plan[i];
     const opts = optsFor(ex);
     const level = store.getLevel(ex.levelKey(opts), ex.defaultLevel(opts));
     const nextTitle = plan[i + 1]?.ex.title;
@@ -183,8 +179,7 @@ export function seanceScreen(root, { signal }) {
           h('a', { class: 'btn btn-ghost btn-block', href: '#/' }, 'Quitter la séance'))));
     }
 
-    const exercises = plan.filter(s => !s.warmup);
-    const count = warmup ? 'Pour commencer' : `Exercice ${exercises.indexOf(plan[i]) + 1} sur ${exercises.length}`;
+    const count = `Exercice ${i + 1} sur ${plan.length}`;
     screen(h('div', { class: 'step-card' },
       h('header', { class: 'ex-hero' },
         h('span', { class: 'ex-hero-motif' }, icon(ex.icon, 200)),
@@ -192,12 +187,10 @@ export function seanceScreen(root, { signal }) {
         h('h1', {}, ex.title),
         h('p', {}, [describeOpts(ex, opts), ex.formatLevel(level, opts)].filter(Boolean).join(', '))),
       h('ul', { class: 'howto' }, ex.howTo(opts, level).map(t => h('li', {}, fr(t)))),
-      h('p', { class: 'muted small' }, warmup
-        ? 'Tu peux retirer la respiration de la séance dans les réglages.'
-        : 'Pour changer de mode, va dans l’exercice depuis l’accueil : la séance reprend ton dernier choix.'),
+      h('p', { class: 'muted small' }, 'Pour changer de mode, va dans l’exercice depuis l’accueil : la séance reprend ton dernier choix.'),
       h('div', { class: 'result-actions' },
         h('button', { type: 'button', class: 'btn btn-ex btn-block btn-lg', onclick: go }, icon('play', 20), 'C’est parti'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: skip }, warmup ? 'Passer la respiration' : 'Passer cet exercice'))));
+        h('button', { type: 'button', class: 'btn btn-ghost btn-block', onclick: skip }, 'Passer cet exercice'))));
   }
 
   function finish() {
@@ -206,7 +199,7 @@ export function seanceScreen(root, { signal }) {
     store.setSeanceDraft(null);
     sfx.done();
     const days = streak();
-    const rings = plan.filter(s => !s.warmup).map(s => ({ id: s.ex.id, f: did.some(d => d.id === s.ex.id) ? 1 : 0 }));
+    const rings = plan.map(s => ({ id: s.ex.id, f: did.some(d => d.id === s.ex.id) ? 1 : 0 }));
     root.replaceChildren(h('div', { class: 'screen narrow' },
       h('div', { class: 'finish' },
         focusTarget(rings, icon('check', 30), { celebrate: true }),
@@ -222,7 +215,6 @@ export function seanceScreen(root, { signal }) {
             h('dt', {}, [ex.title, describeOpts(ex, opts)].filter(Boolean).join(', ')),
             h('dd', {}, skipped ? 'passé' : headline));
         })),
-        engagementCard(),
         h('div', { class: 'result-actions' },
           h('a', { class: 'btn btn-primary btn-block', href: '#/progres' }, 'Voir mes progrès'),
           h('a', { class: 'btn btn-ghost btn-block', href: '#/' }, 'Accueil')),
