@@ -1,6 +1,6 @@
 // Service worker : met toute l'app en cache pour qu'elle marche hors connexion.
 // À CHAQUE MISE À JOUR DU SITE : augmenter VERSION (sinon les appareils gardent l'ancienne).
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const CACHE = `focus-${VERSION}`;
 const ASSETS = [
   './',

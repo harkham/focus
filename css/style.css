@@ -199,6 +199,20 @@ body.no-tabs #tabbar, body.immersive #tabbar { display: none; }
 }
 @keyframes tab-pulse { 50% { transform: scale(0.65); opacity: 0.7; } }
 
+/* Message de mise à jour, au-dessus de la barre d'onglets. */
+.toast {
+  appearance: none; border: 0; cursor: pointer; position: fixed; z-index: 60; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 26px); width: max-content; max-width: calc(100% - 32px);
+  display: flex; align-items: center; gap: 10px; padding: 13px 18px; border-radius: 99px; text-align: left;
+  background: linear-gradient(100deg, #6e5ef5, #d05cf5 60%, #ff5fa2); color: #fff; font: inherit; font-size: 15px;
+  box-shadow: 0 18px 40px -16px #6e5ef5; animation: toast-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; transition: opacity 0.5s;
+}
+.toast svg { flex: none; }
+.toast strong { font-weight: 650; }
+.toast span { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.toast.out { opacity: 0; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 20px); } }
+
 /* ---------- Boutons et contrôles ---------- */
 .btn {
   appearance: none; border: 0; border-radius: 18px; padding: 14px 22px; min-height: 54px;

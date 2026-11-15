@@ -9,6 +9,7 @@ import { exerciseScreen } from './screens/exercise.js';
 import { relaxScreen } from './screens/relax.js';
 import { EXERCISES } from './exercises/index.js';
 import { mixer } from './sons.js';
+import { store } from './store.js';
 import { playbackSession } from './audio.js';
 
 const TABS = [
@@ -73,3 +74,25 @@ if ('serviceWorker' in navigator && !local) {
   });
 }
 navigator.storage?.persist?.().catch(() => {});
+
+// Message « mise à jour » : la version est celle du cache du service worker (VERSION dans sw.js).
+// On la compare à la dernière version vue sur cet appareil.
+const VERSION_KEY = 'focus.version';
+async function announceUpdate() {
+  if (!('caches' in window)) return;
+  const versions = (await caches.keys()).filter(k => k.startsWith('focus-')).map(k => k.slice(6));
+  if (!versions.length) return;
+  const seen = localStorage.getItem(VERSION_KEY);
+  const current = versions.find(v => v !== seen) ?? versions[0];
+  if (current === seen) return;
+  localStorage.setItem(VERSION_KEY, current);
+  // Première ouverture sur cet appareil : rien à annoncer.
+  if (!seen && !store.sessions.length) return;
+  const toast = h('button', { type: 'button', class: 'toast', onclick: () => toast.remove() },
+    icon('sparkle', 20), h('span', {}, h('strong', {}, 'Focus a été mise à jour'), ` Version ${current}`));
+  document.body.append(toast);
+  setTimeout(() => toast.classList.add('out'), 7000);
+  setTimeout(() => toast.remove(), 7600);
+}
+announceUpdate().catch(() => {});
+
