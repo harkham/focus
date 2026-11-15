@@ -49,6 +49,12 @@ spec:
               memory: 16Mi
             limits:
               memory: 64Mi
+          # À l'arrêt, continuer à répondre quelques secondes : Traefik met un instant à apprendre que
+          # ce conteneur s'en va, et sans cette attente les requêtes en route recevraient une erreur 502.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           securityContext:
             allowPrivilegeEscalation: false
 ---
