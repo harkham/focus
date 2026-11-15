@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS = {
   lectureText: '', // texte collé pour la lecture flash « Mon texte »
   lecturePos: 0, // mot où reprendre ce texte
   // Relaxation
+  relaxRythme: 'detente', // 'detente' | 'coherence' | '478'
   relaxDuree: 3, // minutes de respiration
   relaxCarillon: true, // une note douce à chaque inspiration et expiration
   relaxVagues: true, // vagues qui suivent le souffle pendant la respiration

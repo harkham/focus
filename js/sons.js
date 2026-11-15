@@ -9,28 +9,35 @@ const rec = (id, label, hint, icon, color) => ({ id, label, hint, icon, color, f
 const calc = (id, label, hint, color, noise, gain) => ({ id, label, hint, icon: 'bruit', color, noise, gain });
 
 export const GROUPS = [
-  { title: 'Pluie et eau', sounds: [
+  { title: 'Pluie', sounds: [
     rec('pluie', 'Pluie', 'Une averse régulière', 'pluie', '#6fb6ff'),
     rec('vitre', 'Pluie sur la vitre', 'Bien à l’abri', 'vitre', '#8fa8ff'),
+    rec('toit', 'Pluie sur le toit', 'Douce, sur les tuiles', 'toit', '#74d0ff'),
+    rec('tente', 'Pluie sur la tente', 'Au chaud dans le duvet', 'tente', '#b79cff'),
     rec('tonnerre', 'Tonnerre', 'L’orage gronde au loin', 'eclair', '#ffd166'),
+  ] },
+  { title: 'Eau', sounds: [
     rec('vagues', 'Vagues', 'Le ressac sur la plage', 'vagues', '#3fd9c6'),
+    rec('mer', 'Bord de mer', 'Vagues douces, oiseaux, mouettes', 'oiseau', '#9ad8ff'),
     rec('ruisseau', 'Ruisseau', 'L’eau qui court', 'ruisseau', '#7de38f'),
+    rec('riviere', 'Rivière', 'Elle gargouille en forêt', 'riviere', '#45e3c4'),
     rec('cascade', 'Cascade', 'Une chute d’eau continue', 'cascade', '#5ecbff'),
   ] },
   { title: 'Nature', sounds: [
-    rec('vent', 'Vent', 'Il souffle dans les arbres', 'vent', '#c9b8ff'),
+    rec('vent', 'Vent', 'Un vrai vent, ample et lent', 'vent', '#c9b8ff'),
     rec('feuillage', 'Feuillage', 'Les feuilles qui bruissent', 'feuille', '#a6da2e'),
-    rec('feu', 'Feu de bois', 'Le bois qui crépite', 'flame', '#ff7a45'),
-    rec('oiseaux', 'Oiseaux', 'Un matin en forêt', 'oiseau', '#ffb25e'),
-    rec('mouettes', 'Mouettes', 'Le bord de mer', 'oiseau', '#9ad8ff'),
-    rec('nuit', 'Nuit d’été', 'Les grillons au loin', 'moon', '#9b7cff'),
+    rec('feu', 'Feu de bois', 'La cheminée qui crépite', 'flame', '#ff7a45'),
+    rec('oiseaux', 'Oiseaux', 'Quelques chants au jardin', 'oiseau', '#ffb25e'),
+    rec('foret', 'Forêt', 'Le chœur des oiseaux à l’aube', 'arbre', '#6ee79a'),
+    rec('nuit', 'Nuit d’été', 'Les grillons dans le noir', 'moon', '#9b7cff'),
   ] },
   { title: 'Cocon', sounds: [
     rec('chat', 'Chat', 'Il ronronne contre toi', 'chat', '#ffab6e'),
     rec('carillons', 'Carillons', 'Ils tintent dans le vent', 'cloche', '#f5d0ff'),
     rec('vinyle', 'Vinyle', 'Le disque qui craque', 'disque', '#e85d8f'),
+    rec('cafe', 'Café', 'Le brouhaha d’une salle', 'tasse', '#d49a6a'),
     rec('train', 'Train', 'Le roulis du wagon', 'train', '#ff9470'),
-    rec('bateau', 'Bateau', 'La coque qui grince', 'bateau', '#45e3c4'),
+    rec('bateau', 'Bateau', 'Dans la cabine d’un voilier', 'bateau', '#45c8e3'),
     rec('village', 'Village la nuit', 'Calme, quelques bruits lointains', 'home', '#74bcff'),
   ] },
   { title: 'Bruits', sounds: [
@@ -41,11 +48,14 @@ export const GROUPS = [
 ];
 export const SOUNDS = GROUPS.flatMap(g => g.sounds);
 const BY_ID = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
+export const FILES = SOUNDS.filter(s => s.file).map(s => s.file);
+export const FILES_MO = 29; // poids de tous les enregistrements (vérifié par les tests)
 
-// Auteurs des enregistrements.
-export const CREDITS = 'Pluie : alex36917 (CC BY). Vagues : Luftrum (CC BY). Vent : felix.blume (CC0). Feu : ezwa (domaine public). Ruisseau : gluckose (CC0). Nuit d’été : Lisa Redfern (domaine public). Oiseaux : kvgarlic (CC0). Bateau : Falcet (CC0). Ces sons viennent de freesound.org et soundbible.com, réunis par le projet Blanket. Les autres enregistrements viennent du projet Moodist (licences Pixabay et CC0).';
+// Auteurs des enregistrements, tous publiés sur freesound.org sauf mention contraire.
+export const CREDITS = 'Enregistrements de freesound.org : alex36917 (pluie, CC BY), Luftrum (vagues, CC BY), unfa, richwise, pulswelle, jackmichaelking, gluckose, nicoproson, datapopstar2, UnderlinedDesigns, visionear, kvgarlic, squashy555, Defelozedd94, AstronautDown, Littleboot, WhiteNoiseSleeper, myLoop et JarredGibb (CC0). Tonnerre, feuillage, train et village : projet Moodist (licences Pixabay et CC0).';
 
-const REC_GAIN = 1.8; // les enregistrements sont gravés bas : on les remonte au niveau des bruits
+const REC_GAIN = 1.8; // les enregistrements sont gravés bas (−28 LUFS) : on les remonte au niveau des bruits
+export const SOUNDS_CACHE = 'ambiance-sons-2'; // même cache que le service worker (sw.js)
 const PAD = 0.25; // marge recopiée avant et après la boucle dans chaque fichier (tools/make_sounds.mjs)
 
 export const TIMERS = [15, 30, 60, 0]; // minutes avant l'arrêt automatique (0 : sans fin)
@@ -133,7 +143,11 @@ function stopVoice(session, id, fade) {
   hold(v.gain.gain, t);
   v.gain.gain.linearRampToValueAtTime(0.0001, t + fade);
   v.src?.stop(t + fade + 0.05);
-  setTimeout(() => v.gain.disconnect(), (fade + 0.3) * 1000);
+  setTimeout(() => {
+    v.gain.disconnect();
+    // Un son qui ne joue plus quitte la mémoire : un enregistrement décodé pèse plusieurs dizaines de Mo.
+    if (!live?.voices.has(id)) buffers.delete(id);
+  }, (fade + 0.3) * 1000);
 }
 
 // Règle une voie sur le volume demandé ; la crée (et charge le son) si elle ne joue pas encore.
@@ -254,3 +268,31 @@ export const mixer = {
     }
   },
 };
+
+// ---------- Écoute hors connexion ----------
+// Chaque enregistrement est gardé sur l'appareil à sa première écoute ; on peut aussi tout prendre d'un coup.
+
+const absolute = file => new URL(file, location.href).href;
+
+// Nombre d'enregistrements déjà gardés sur l'appareil (null si le navigateur ne sait pas faire).
+export async function savedCount() {
+  if (typeof caches === 'undefined') return null;
+  const cache = await caches.open(SOUNDS_CACHE);
+  const hits = await Promise.all(FILES.map(f => cache.match(absolute(f))));
+  return hits.filter(Boolean).length;
+}
+
+// Télécharge ceux qui manquent, l'un après l'autre. `onProgress(faits, total)` à chaque fichier.
+export async function saveAll(onProgress) {
+  const cache = await caches.open(SOUNDS_CACHE);
+  let done = 0;
+  for (const f of FILES) {
+    const url = absolute(f);
+    if (!(await cache.match(url))) {
+      const res = await fetch(url);
+      if (res.status !== 200) throw new Error(`${f} : ${res.status}`);
+      await cache.put(url, res);
+    }
+    onProgress?.(++done, FILES.length);
+  }
+}

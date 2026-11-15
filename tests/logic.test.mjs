@@ -351,19 +351,25 @@ test('Tous les écrans se chargent (pas d’erreur de syntaxe)', async () => {
   }
 });
 
-test('Relaxation : respiration de la durée choisie, expiration de plus en plus longue', () => {
+test('Relaxation : trois rythmes de respiration, à la durée choisie', () => {
+  const sum = plan => plan.reduce((a, [i, p, o]) => a + i + p + o, 0);
+  // Détente : inspiration de 4 s, expiration qui s'allonge de 6 à 8 s.
   const plan = relax.breathPlan(180);
-  const total = plan.reduce((a, [i, o]) => a + i + o, 0);
-  assert.ok(total >= 175 && total <= 190, `durée ${total}`);
-  plan.forEach(([i, o], k) => {
+  plan.forEach(([i, p, o], k) => {
     assert.equal(i, 4);
+    assert.equal(p, 0);
     assert.ok(o >= 6 && o <= 8);
-    if (k) assert.ok(o >= plan[k - 1][1]);
+    if (k) assert.ok(o >= plan[k - 1][2]);
   });
-  assert.equal(plan.at(-1)[1], 8);
-  for (const min of relax.DUREES) {
-    const t = relax.breathPlan(min * 60).reduce((a, [i, o]) => a + i + o, 0);
-    assert.ok(Math.abs(t - min * 60) <= 12, `${min} min : ${t} s`);
+  assert.equal(plan.at(-1)[2], 8);
+  // Cohérence cardiaque : 6 respirations par minute.
+  assert.deepEqual(relax.breathPlan(60, 'coherence'), Array(6).fill([5, 0, 5]));
+  assert.deepEqual(relax.breathPlan(180, '478')[0], [4, 7, 8]);
+  for (const r of relax.RYTHMES) {
+    for (const min of relax.DUREES) {
+      const t = sum(relax.breathPlan(min * 60, r.id));
+      assert.ok(Math.abs(t - min * 60) <= 10, `${r.id}, ${min} min : ${t} s`);
+    }
   }
 });
 
@@ -380,6 +386,19 @@ test('Sons : chaque son a sa source et son icône, les enregistrements sont gard
   const icons = await readFile(new URL('../js/icons.js', import.meta.url), 'utf8');
   for (const s of sons.SOUNDS) assert.ok(icons.includes(`\n  ${s.icon}: `), `icône ${s.icon}`);
   assert.match(sw, /pathname\.includes\('\/sons\/'\)/); // mis en cache à la première écoute
+  assert.ok(sw.includes(`const SOUNDS = '${sons.SOUNDS_CACHE}';`), 'même nom de cache dans sw.js et sons.js');
+  // Aucun fichier oublié dans le dossier, boucles longues, poids annoncé juste.
+  const { readdir, stat } = await import('node:fs/promises');
+  const dir = new URL('../sons/', import.meta.url);
+  const onDisk = (await readdir(dir)).filter(f => f.endsWith('.m4a')).map(f => `sons/${f}`).sort();
+  assert.deepEqual(onDisk, [...sons.FILES].sort());
+  let bytes = 0;
+  for (const f of sons.FILES) bytes += (await stat(new URL(`../${f}`, import.meta.url))).size;
+  assert.ok(Math.abs(bytes / 1e6 - sons.FILES_MO) < 3, `${(bytes / 1e6).toFixed(1)} Mo`);
+  for (const f of sons.FILES) {
+    const size = (await stat(new URL(`../${f}`, import.meta.url))).size;
+    assert.ok(size > 128000 / 8 * 55, `${f} : boucle trop courte`); // au moins 55 s environ à 128 kbit/s
+  }
 });
 
 test('Sons : mélange nettoyé, volume progressif', () => {

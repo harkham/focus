@@ -867,6 +867,10 @@ body.nuit, .nuit {
 .soir-panel { margin-top: 14px; padding: 20px; border-radius: 30px; background: var(--surface); }
 .soir-panel h2 { font-size: 22px; }
 .soir-panel > p { margin: 6px 0 16px; color: var(--ink-2); font-size: 16px; line-height: 1.45; }
+.offline-btn { min-height: 46px; padding: 10px 16px; font-size: 15px; }
+.credits { margin-top: 6px; }
+.breath-rythme { margin-bottom: 10px; }
+.breath-hint { margin: 8px 2px 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .breath-duree { margin-bottom: 12px; }
 .btn[hidden], .link-btn[hidden] { display: none; }
 

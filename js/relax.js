@@ -4,13 +4,24 @@ import { h } from './ui.js';
 
 export const DUREES = [3, 5, 10]; // minutes de respiration proposées
 
-// Respiration : inspiration de 4 s, expiration qui s'allonge de 6 à 8 s.
-export function breathPlan(total = 180) {
+// Rythmes de respiration proposés.
+export const RYTHMES = [
+  { id: 'detente', label: 'Détente', hint: 'Inspire 4 s, expire de plus en plus longuement (6 à 8 s). Le plus simple pour se poser.' },
+  { id: 'coherence', label: 'Cohérence', hint: 'Cohérence cardiaque : inspire 5 s, expire 5 s. Six respirations par minute, pour se recentrer.' },
+  { id: '478', label: '4-7-8', hint: 'Inspire 4 s, retiens 7 s, expire 8 s. Très apaisant, pensé pour s’endormir.' },
+];
+
+// Cycles d'une respiration de `total` secondes : [inspiration, pause poumons pleins, expiration].
+export function breathPlan(total = 180, rythme = 'detente') {
   const plan = [];
-  for (let k = 0, sum = 0; sum < total - 5; k++) {
-    const out = Math.min(8, 6 + 0.5 * Math.floor(k / 2));
-    plan.push([4, out]);
-    sum += 4 + out;
+  for (let k = 0, sum = 0; ; k++) {
+    const cycle = rythme === 'coherence' ? [5, 0, 5]
+      : rythme === '478' ? [4, 7, 8]
+        : [4, 0, Math.min(8, 6 + 0.5 * Math.floor(k / 2))]; // l'expiration s'allonge peu à peu
+    const len = cycle[0] + cycle[1] + cycle[2];
+    if (k && sum + len / 2 > total) break; // on s'arrête au plus près de la durée choisie
+    plan.push(cycle);
+    sum += len;
   }
   return plan;
 }

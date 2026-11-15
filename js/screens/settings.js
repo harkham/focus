@@ -7,7 +7,7 @@ import { EXERCISES } from '../exercises/index.js';
 import { planFor, planMinutes } from './seance.js';
 import { isStandalone } from './home.js';
 import { DUREES } from '../relax.js';
-import { CREDITS } from '../sons.js';
+import { CREDITS, FILES, FILES_MO, savedCount, saveAll } from '../sons.js';
 
 export function applyTheme() {
   const t = store.settings.theme;
@@ -78,7 +78,36 @@ function relaxGroup(render) {
       row('Durée de la respiration', null, choice('relaxDuree', DUREES.map(m => ({ value: m, label: `${m} min` })), render), true),
       row('Carillon du souffle', 'Une note douce pour inspirer, une plus grave pour expirer', toggle('relaxCarillon')),
       row('Vagues', 'Elles suivent ton souffle, si le mélange n’en contient pas déjà', toggle('relaxVagues')),
+      offlineRow(),
     ));
+}
+
+// Sons hors connexion : chaque son est gardé à sa première écoute ; ce bouton les prend tous d'un coup.
+function offlineRow() {
+  const hint = h('div', { class: 'hint', role: 'status' }, 'Chaque son est gardé sur l’appareil à sa première écoute.');
+  const btn = h('button', { type: 'button', class: 'btn btn-ghost offline-btn', hidden: true }, 'Tout télécharger');
+  const total = FILES.length;
+  const paint = n => {
+    if (n == null) return;
+    hint.textContent = n >= total
+      ? `Les ${total} sons sont disponibles hors connexion.`
+      : `${n} sur ${total} gardés sur cet appareil. Tout télécharger : environ ${FILES_MO} Mo.`;
+    btn.hidden = n >= total;
+  };
+  savedCount().then(paint, () => {});
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      await saveAll((done, all) => { hint.textContent = `Téléchargement : ${done} sur ${all}…`; });
+    } catch {
+      hint.textContent = 'Téléchargement interrompu. Vérifie ta connexion, puis réessaie.';
+      btn.disabled = false;
+      return;
+    }
+    btn.disabled = false;
+    savedCount().then(paint, () => {});
+  };
+  return h('div', { class: 'row stack' }, h('div', {}, h('div', {}, 'Sons hors connexion'), hint), btn);
 }
 
 export function settingsScreen(root) {

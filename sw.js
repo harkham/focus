@@ -1,10 +1,11 @@
 // Service worker : met toute l'app en cache pour qu'elle marche hors connexion.
 // À CHAQUE MISE À JOUR DU SITE : augmenter VERSION (sinon les appareils gardent l'ancienne).
-const VERSION = '1.13.2';
+const VERSION = '1.14.0';
 const CACHE = `focus-${VERSION}`;
 // Les sons d'ambiance sont gros : ils sont mis en cache à la première écoute, dans un cache à part
 // qui survit aux mises à jour (pas besoin de tout retélécharger à chaque version).
-const SOUNDS = 'ambiance-sons';
+// Changer ce nom quand les fichiers de sons/ sont refaits (même nom dans js/sons.js) : l'ancien cache est effacé.
+const SOUNDS = 'ambiance-sons-2';
 const ASSETS = [
   './',
   'index.html',
@@ -56,7 +57,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith('focus-') && k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => (k.startsWith('focus-') && k !== CACHE) || (k.startsWith('ambiance-sons') && k !== SOUNDS)).map(k => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

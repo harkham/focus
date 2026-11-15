@@ -162,15 +162,18 @@ export function ambience() {
   let stopped = false;
 
   return {
-    wave(inS, outS) {
+    // La vague monte pendant l'inspiration, reste haute pendant la pause, se retire à l'expiration.
+    wave(inS, outS, holdS = 0) {
       if (stopped) return;
       const t = c.currentTime;
       hold(swell.gain, t);
       hold(lp.frequency, t);
       swell.gain.linearRampToValueAtTime(1, t + inS);
-      swell.gain.linearRampToValueAtTime(0.2, t + inS + outS);
+      swell.gain.linearRampToValueAtTime(holdS ? 0.8 : 1, t + inS + holdS);
+      swell.gain.linearRampToValueAtTime(0.2, t + inS + holdS + outS);
       lp.frequency.linearRampToValueAtTime(1100, t + inS);
-      lp.frequency.linearRampToValueAtTime(320, t + inS + outS);
+      lp.frequency.linearRampToValueAtTime(holdS ? 900 : 1100, t + inS + holdS);
+      lp.frequency.linearRampToValueAtTime(320, t + inS + holdS + outS);
     },
     stop(fade = 2) {
       if (stopped) return;
@@ -201,18 +204,20 @@ export function chime({ base = 294, vol = 0.1 } = {}) {
   }
 }
 
-// Repère du souffle : une note de carillon très douce, plus haute pour inspirer, plus grave pour expirer.
-export function breathCue(inhale) {
+// Repère du souffle : une note de carillon très douce, haute pour inspirer ('in'), plus grave pour
+// expirer ('out'), et une note intermédiaire, encore plus discrète, pour retenir son souffle ('hold').
+export function breathCue(phase) {
   const c = audioCtx();
   if (!c) return;
   const t = c.currentTime + 0.02;
-  const base = inhale ? 523.25 : 392; // do, puis sol en dessous
+  const base = { in: 523.25, hold: 440, out: 392 }[phase]; // do, la, sol : la mélodie descend
+  const vol = phase === 'hold' ? 0.028 : 0.045;
   for (const [ratio, amp, decay] of [[1, 1, 3.6], [2, 0.16, 2.2], [2.76, 0.07, 1.2]]) {
     const osc = c.createOscillator();
     const gain = c.createGain();
     osc.frequency.value = base * ratio;
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.045 * amp, t + 0.06); // attaque fondue : pas de « clic »
+    gain.gain.linearRampToValueAtTime(vol * amp, t + 0.06); // attaque fondue : pas de « clic »
     gain.gain.exponentialRampToValueAtTime(0.0001, t + decay);
     osc.connect(gain).connect(c.destination);
     osc.start(t);

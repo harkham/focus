@@ -7,7 +7,7 @@ import { store } from '../store.js';
 import { unlockAudio, ambience, chime, breathCue, playbackSession } from '../audio.js';
 import { GROUPS, SOUNDS, TIMERS, mixer, cleanMix } from '../sons.js';
 import { applyTheme } from './settings.js';
-import { breathPlan, sky, DUREES } from '../relax.js';
+import { breathPlan, sky, DUREES, RYTHMES } from '../relax.js';
 
 const NIGHT = '#130b21'; // fond de nuit (barre d'état comprise)
 const isNight = () => { const hr = new Date().getHours(); return hr >= 21 || hr < 5; };
@@ -338,6 +338,14 @@ export function relaxScreen(root, { signal }) {
     const paintDuree = () => duree.replaceChildren(
       segmented(DUREES.map(m => ({ value: m, label: `${m} min` })), store.settings.relaxDuree, m => { store.setSetting('relaxDuree', m); paintDuree(); }));
     paintDuree();
+    const rythme = h('div', { class: 'breath-rythme' });
+    const paintRythme = () => {
+      const cur = RYTHMES.find(r => r.id === store.settings.relaxRythme) ?? RYTHMES[0];
+      rythme.replaceChildren(
+        segmented(RYTHMES.map(r => ({ value: r.id, label: r.label })), cur.id, id => { store.setSetting('relaxRythme', id); paintRythme(); }),
+        h('p', { class: 'breath-hint' }, fr(cur.hint)));
+    };
+    paintRythme();
 
     root.replaceChildren(h('div', { class: 'screen narrow relax' },
       h('header', { class: 'soir-hero' },
@@ -348,6 +356,7 @@ export function relaxScreen(root, { signal }) {
       h('section', { class: 'soir-panel breath', 'aria-labelledby': 'breath-title' },
         h('h2', { id: 'breath-title' }, 'Respirer avec le soleil'),
         h('p', {}, 'Il monte quand tu inspires, il descend quand tu expires. L’écran s’assombrit avec lui.'),
+        rythme,
         duree,
         h('button', { type: 'button', class: 'btn btn-sunset btn-block btn-lg', onclick: breathe }, icon('play', 20), 'Commencer')),
       panel.el,
@@ -384,22 +393,28 @@ export function relaxScreen(root, { signal }) {
       await wait(3500, sig); // le temps de lire la consigne
       dim.classList.add('on'); // l'écran s'assombrit sur toute la durée de la respiration
       hint.classList.add('fade');
-      const plan = breathPlan(seconds);
-      const total = plan.reduce((a, [i, o]) => a + i + o, 0);
+      const plan = breathPlan(seconds, store.settings.relaxRythme);
+      const total = plan.reduce((a, [i, p, o]) => a + i + p + o, 0);
       let t = performance.now();
       let done = 0;
-      for (const [inS, outS] of plan) {
+      const cue = phase => { if (store.settings.relaxCarillon) breathCue(phase); };
+      for (const [inS, holdS, outS] of plan) {
         const y = 84 + 40 * (done / total); // à chaque respiration, le soleil se rapproche de l'horizon
         label.textContent = 'Inspire';
-        if (store.settings.relaxCarillon) breathCue(true);
+        cue('in');
         scene.sun(y - 12, 1.1, inS);
-        amb?.wave(inS, outS);
+        amb?.wave(inS, outS, holdS);
         await waitUntil(t += inS * 1000, sig);
+        if (holdS) {
+          label.textContent = 'Retiens';
+          cue('hold');
+          await waitUntil(t += holdS * 1000, sig);
+        }
         label.textContent = 'Expire';
-        if (store.settings.relaxCarillon) breathCue(false);
+        cue('out');
         scene.sun(y + 2, 0.94, outS);
         await waitUntil(t += outS * 1000, sig);
-        done += inS + outS;
+        done += inS + holdS + outS;
         bar.style.setProperty('--f', (done / total).toFixed(3));
       }
     } catch (e) {
