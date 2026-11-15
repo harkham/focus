@@ -83,6 +83,7 @@ export function relaxScreen(root, { signal }) {
   let paint = null; // met à jour ce qui dépend des sons sur la vue affichée
   let black = null; // écran noir affiché
   let sheet = null; // bibliothèque de sons ouverte
+  let preview = null; // son écouté seul dans la bibliothèque (mélange coupé)
   const last = {}; // dernier volume de chaque son, pour le rallumer d'un toucher sur son icône
   let shown = null; // sons affichés dans le mélangeur (même coupés), dans l'ordre du catalogue
 
@@ -91,6 +92,7 @@ export function relaxScreen(root, { signal }) {
     stopBreath();
     release();
     black?.remove();
+    stopPreview();
     sheet?.remove();
     clearInterval(tick);
     unsubscribe();
@@ -119,6 +121,12 @@ export function relaxScreen(root, { signal }) {
   function release() {
     lock?.release().catch(() => {});
     lock = null;
+  }
+
+  function stopPreview() {
+    if (!preview) return;
+    preview = null;
+    mixer.stop(0.4);
   }
 
   function stopBreath() {
@@ -155,10 +163,14 @@ export function relaxScreen(root, { signal }) {
   // Le mélangeur : le grand bouton lecture / pause, un curseur pour chaque son choisi, la minuterie.
   // Les sons se choisissent dans la bibliothèque (une grille de tuiles), pas dans une longue liste.
 
-  function setLevel(id, v) {
+  function saveLevel(id, v) {
     const mix = { ...savedMix() };
     if (v > 0) { mix[id] = v; last[id] = v; } else delete mix[id];
     store.setSetting('relaxMix', mix);
+  }
+
+  function setLevel(id, v) {
+    saveLevel(id, v);
     if (mixer.playing) mixer.setLevel(id, v);
     else if (v > 0) playSounds(); // régler un son lance l'écoute
   }
@@ -238,17 +250,29 @@ export function relaxScreen(root, { signal }) {
     };
   }
 
-  // Bibliothèque : tous les sons en tuiles, par famille. Un toucher ajoute le son au mélange
-  // (on l'entend tout de suite), un autre le retire.
+  // Bibliothèque : tous les sons en tuiles, par famille. Un toucher ajoute le son au mélange, un
+  // autre le retire. Si le mélange joue, le son s'y ajoute en direct ; s'il est coupé, on écoute
+  // le son choisi tout seul, et rien ne continue à jouer une fois la bibliothèque refermée.
   function openLibrary(onClose) {
     if (sheet) return;
+    const solo = !mixer.playing; // mélange coupé : écoute isolée
     const count = h('p', { class: 'sheet-count', role: 'status' });
     const tiles = [];
     const paintTiles = () => {
-      tiles.forEach(({ snd, el }) => el.setAttribute('aria-pressed', String(shown.has(snd.id))));
-      count.textContent = shown.size ? `${shown.size} son${shown.size > 1 ? 's' : ''} dans ton mélange` : 'Touche un son pour l’écouter';
+      tiles.forEach(({ snd, el }) => {
+        el.setAttribute('aria-pressed', String(shown.has(snd.id)));
+        el.classList.toggle('preview', preview === snd.id);
+      });
+      const n = `${shown.size} son${shown.size > 1 ? 's' : ''} dans ton mélange`;
+      count.textContent = !shown.size ? 'Touche un son pour l’écouter'
+        : preview ? `${n} · tu écoutes ce son seul` : n;
     };
-    const close = () => { sheet?.remove(); sheet = null; onClose(); };
+    const close = () => {
+      stopPreview();
+      sheet?.remove();
+      sheet = null;
+      onClose();
+    };
     sheet = h('div', { class: 'sheet nuit', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choisir des sons' },
       h('div', { class: 'sheet-inner' },
         h('header', { class: 'sheet-head' },
@@ -260,8 +284,19 @@ export function relaxScreen(root, { signal }) {
             const el = h('button', {
               type: 'button', class: 'son-tile', style: `--c:${snd.color}`,
               onclick: () => {
-                if (shown.has(snd.id)) { shown.delete(snd.id); setLevel(snd.id, 0); }
-                else { shown.add(snd.id); setLevel(snd.id, last[snd.id] ?? 0.5); }
+                const add = !shown.has(snd.id);
+                const v = add ? last[snd.id] ?? 0.5 : 0;
+                if (add) shown.add(snd.id); else shown.delete(snd.id);
+                if (!solo) setLevel(snd.id, v);
+                else {
+                  saveLevel(snd.id, v);
+                  if (add) {
+                    unlockAudio();
+                    playbackSession(true);
+                    preview = snd.id;
+                    mixer.play({ [snd.id]: v }, 0);
+                  } else if (preview === snd.id) stopPreview();
+                }
                 paintTiles();
               },
             }, icon(snd.icon, 26), h('span', {}, snd.label));

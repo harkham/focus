@@ -924,6 +924,9 @@ body.nuit, .nuit {
 .son-tile:active { transform: scale(0.95); }
 .son-tile[aria-pressed="true"] { background: var(--c); color: #1a0f26; box-shadow: 0 14px 28px -16px var(--c); }
 .son-tile[aria-pressed="true"] svg { color: #1a0f26; }
+/* Son écouté seul : un halo qui bat. */
+.son-tile.preview { animation: son-preview 1.8s ease-in-out infinite; }
+@keyframes son-preview { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 35%, transparent), 0 14px 28px -16px var(--c); } }
 
 /* Curseur maison : le défilement vertical reste au navigateur, seul un glissement horizontal règle le volume. */
 .mix-slider { position: relative; height: 34px; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
