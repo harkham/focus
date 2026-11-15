@@ -61,15 +61,15 @@ export function nextLetter(targets, old, prev) {
 
 const mean = a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
 
+const DURATION_S = 90; // durée de l'exercice
+
 export const veille = {
   id: 'veille',
   icon: 'veille',
   title: 'Veille',
   subtitle: 'Des cibles qui changent',
-  options: [
-    { key: 'duree', label: 'Durée', choices: [{ value: '2', label: '2 min' }, { value: '3', label: '3 min' }, { value: '5', label: '5 min' }] },
-  ],
-  defaults: { duree: '3' },
+  options: [],
+  defaults: {},
   levelKey: () => 'veille',
   defaultLevel: () => 1,
   levelName: 'Niveau',
@@ -90,7 +90,7 @@ export const veille = {
       level >= HIDE_FROM
         ? 'À ce niveau, les cibles ne sont plus rappelées à l’écran : garde-les en tête.'
         : n > 1 ? 'Les cibles du moment restent rappelées sous le cadran.' : 'La cible du moment reste rappelée sous le cadran.',
-      `${o.duree} min sans pause. La jauge monte à chaque cible repérée ou ancienne cible ignorée et chute à chaque erreur. Pleine : les lettres vont un peu plus vite, et une cible s’ajoute aux niveaux 4 et 7. Vide : l’inverse.`,
+      `${DURATION_S} secondes sans pause. La jauge monte à chaque cible repérée ou ancienne cible ignorée et chute à chaque erreur. Pleine : les lettres vont un peu plus vite, et une cible s’ajoute aux niveaux 4 et 7. Vide : l’inverse.`,
     ];
   },
 
@@ -100,10 +100,10 @@ export const veille = {
   },
   describeSession: s => `niveau ${s.data?.maxLevel ?? s.level}, ${s.score} %`,
   perf: s => (s.data?.maxLevel ?? s.level) + s.score / 100,
-  minutes: o => Number(o.duree) || 3,
+  minutes: () => DURATION_S / 60,
 
   async run({ body, setProgress, signal, opts, level, gauge }) {
-    const total = (Number(opts.duree) || 3) * 60000;
+    const total = DURATION_S * 1000;
     // Les événements sont rares : une seule erreur pèse lourd (+1 / −3).
     const g = gauge({ level, step: bounded(1, MAX_LEVEL), size: 10, up: 1, down: 3 });
     let maxLevel = level;
