@@ -1,5 +1,6 @@
-// Veille : des lettres défilent ; il faut toucher uniquement quand la lettre cible apparaît.
-// La cible change régulièrement : l'ancienne continue de passer et il ne faut plus y toucher.
+// Veille : des lettres défilent ; il faut toucher uniquement quand une lettre cible apparaît.
+// Les cibles changent régulièrement : l'ancienne continue de passer et il ne faut plus y toucher.
+// En montant de niveau, on garde deux puis trois cibles en tête, et le flux accélère un peu.
 // Entraîne l'attention soutenue (rester vigilant quand il ne se passe presque rien) et le fait de
 // lâcher une consigne pour se reconcentrer sur la suivante.
 import { h, countdown, flash, waitUntil } from '../ui.js';
@@ -7,18 +8,20 @@ import { sfx, buzz, tone } from '../audio.js';
 import { bounded } from '../gauge.js';
 
 export const MAX_LEVEL = 10;
-export const HIDE_FROM = 6; // à partir de ce niveau, le rappel de la cible disparaît : il faut la garder en tête
+export const HIDE_FROM = 9; // à partir de ce niveau, le rappel des cibles disparaît : il faut les garder en tête
 export const JITTER = 100; // intervalle irrégulier (± ms) : impossible de se caler sur un rythme
+export const TARGET_EVERY = 5; // une lettre sur cinq est une cible, quel que soit leur nombre
+export const LURE_EVERY = 7; // une lettre sur sept est l'ancienne cible, le piège
 const ANNOUNCE = 1600; // durée d'affichage d'une nouvelle cible (ms)
 const AFTER_ANNOUNCE = 600; // respiration avant que le flux reprenne (ms)
 export const LETTERS = 'ABCDEFGHJKLMNPRSTUVXYZ';
 
-// Par niveau : rythme (une lettre toutes les `every` ms), durée d'affichage d'une lettre (ms),
-// rareté des cibles (une lettre sur `targetEvery`) et nombre de lettres entre deux changements de cible.
+// Par niveau : nombre de cibles à surveiller à la fois, rythme (une lettre toutes les `every` ms),
+// durée d'affichage d'une lettre (ms) et nombre de lettres entre deux changements de cible.
 export const params = level => ({
-  every: 1300 - (level - 1) * 70,
-  show: 650 - (level - 1) * 40,
-  targetEvery: 5 + Math.floor(level / 3),
+  count: level <= 3 ? 1 : level <= 6 ? 2 : 3,
+  every: 1300 - (level - 1) * 50,
+  show: 650 - (level - 1) * 25,
   block: [22 - level, 30 - level],
 });
 
@@ -30,8 +33,8 @@ const pick = exclude => {
   }
 };
 
-// Nouvelle cible : jamais la cible actuelle ni la précédente.
-export const nextTarget = (target, old) => pick([target, old]);
+// Nouvelle cible : jamais une cible en cours ni celle qu'on vient d'abandonner.
+export const nextTarget = (targets, old) => pick([...targets, old]);
 
 // Nombre de lettres avant le prochain changement de cible.
 export function blockLength(level) {
@@ -39,18 +42,21 @@ export function blockLength(level) {
   return min + rand(max - min + 1);
 }
 
-// Prochaine lettre du flux : la cible, l'ancienne cible (le piège, aussi fréquent que la cible)
-// ou une lettre quelconque. Jamais deux fois la même lettre de suite.
-export function nextLetter(level, target, old, prev) {
-  const f = 1 / params(level).targetEvery;
-  const p = f / (1 - f); // compense l'interdiction des doublons : on obtient bien une cible sur `targetEvery`
+// Prochaine lettre du flux : une des cibles, l'ancienne cible (le piège) ou une lettre quelconque.
+// Jamais deux fois la même lettre de suite.
+export function nextLetter(targets, old, prev) {
+  // Une lettre ne peut pas se suivre elle-même : on compense pour garder les fréquences annoncées.
+  const noRepeat = f => f / (1 - f);
+  const p = targets.length > 1 ? 1 / TARGET_EVERY : noRepeat(1 / TARGET_EVERY);
+  const q = noRepeat(1 / LURE_EVERY);
   const r = Math.random();
   if (r < p) {
-    if (prev !== target) return target;
-  } else if (r < 2 * p) {
+    const free = targets.filter(l => l !== prev);
+    if (free.length) return free[rand(free.length)];
+  } else if (r < p + q) {
     if (old && prev !== old) return old;
   }
-  return pick([target, old, prev]);
+  return pick([...targets, old, prev]);
 }
 
 const mean = a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
@@ -59,7 +65,7 @@ export const veille = {
   id: 'veille',
   icon: 'veille',
   title: 'Veille',
-  subtitle: 'Une cible qui change',
+  subtitle: 'Des cibles qui changent',
   options: [
     { key: 'duree', label: 'Durée', choices: [{ value: '2', label: '2 min' }, { value: '3', label: '3 min' }, { value: '5', label: '5 min' }] },
   ],
@@ -70,14 +76,21 @@ export const veille = {
   formatLevel: n => `niveau ${n}`,
 
   howTo(o, level) {
+    const n = params(level).count;
     return [
-      'Des lettres défilent une à une. Une seule compte : ta cible, annoncée au départ.',
-      'Touche l’écran (ou appuie sur Espace) uniquement quand la cible apparaît. Les autres lettres ne demandent rien.',
-      'Régulièrement, la cible change. L’ancienne continue de passer : il faut la lâcher et ne plus y toucher.',
+      n > 1
+        ? `Des lettres défilent une à une. ${n === 2 ? 'Deux' : 'Trois'} comptent : tes cibles, annoncées au départ.`
+        : 'Des lettres défilent une à une. Une seule compte : ta cible, annoncée au départ.',
+      n > 1
+        ? 'Touche l’écran (ou appuie sur Espace) uniquement quand l’une de tes cibles apparaît. Les autres lettres ne demandent rien.'
+        : 'Touche l’écran (ou appuie sur Espace) uniquement quand la cible apparaît. Les autres lettres ne demandent rien.',
+      n > 1
+        ? 'Régulièrement, une cible en remplace une autre. L’ancienne continue de passer : il faut la lâcher et ne plus y toucher, tout en gardant les autres.'
+        : 'Régulièrement, la cible change. L’ancienne continue de passer : il faut la lâcher et ne plus y toucher.',
       level >= HIDE_FROM
-        ? 'À ce niveau, la cible n’est plus rappelée à l’écran : garde-la en tête jusqu’au prochain changement.'
-        : 'La cible du moment reste rappelée sous le cadran.',
-      `${o.duree} min sans pause. La jauge monte à chaque cible repérée ou ancienne cible ignorée et chute à chaque erreur. Pleine : les lettres vont plus vite et la cible change plus souvent. Vide : l’inverse.`,
+        ? 'À ce niveau, les cibles ne sont plus rappelées à l’écran : garde-les en tête.'
+        : n > 1 ? 'Les cibles du moment restent rappelées sous le cadran.' : 'La cible du moment reste rappelée sous le cadran.',
+      `${o.duree} min sans pause. La jauge monte à chaque cible repérée ou ancienne cible ignorée et chute à chaque erreur. Pleine : les lettres vont un peu plus vite, et une cible s’ajoute aux niveaux 4 et 7. Vide : l’inverse.`,
     ];
   },
 
@@ -96,7 +109,7 @@ export const veille = {
     let maxLevel = level;
     const record = ok => { ok ? g.hit() : g.miss(); maxLevel = Math.max(maxLevel, g.level); };
 
-    // Rappel de la cible : sous le cadran, pour ne pas se retrouver sous la bulle « Niveau supérieur » en haut.
+    // Rappel des cibles : sous le cadran, pour ne pas se retrouver sous la bulle « Niveau supérieur » en haut.
     const chipLetter = h('strong');
     const chip = h('p', { class: 'vg-target' }, h('span'), chipLetter);
     const letter = h('div', { class: 'vg-letter' });
@@ -128,32 +141,33 @@ export const veille = {
 
     await countdown(body, signal);
     const start = performance.now();
-    let t = start, prev = null, target = null, old = null, left = 0, switches = -1;
+    let t = start, prev = null, old = null, left = 0, switches = 0, maxTargets = 0, starting = true;
+    const targets = []; // cibles en cours, de la plus ancienne à la plus récente
 
     // Le rappel disparaît aux niveaux élevés (et revient si on redescend).
     const remind = () => {
       const hidden = g.level >= HIDE_FROM;
-      chip.firstChild.textContent = hidden ? 'Cible en mémoire' : 'Cible';
-      chipLetter.textContent = hidden ? '' : target;
+      const word = targets.length > 1 ? 'Cibles' : 'Cible';
+      chip.firstChild.textContent = hidden ? `${word} en mémoire` : word;
+      chipLetter.textContent = hidden ? '' : targets.join(' ');
       chip.classList.add('on');
     };
 
-    // Annonce la cible dans le cadran, puis laisse un court silence avant de relancer le flux.
-    async function announce() {
-      old = target;
-      target = nextTarget(target, old);
-      switches++;
+    // Montre une lettre dans le cadran avec sa légende, puis laisse un court silence avant de relancer le flux.
+    async function present(value, text, drop = false) {
       prev = null;
-      left = blockLength(g.level);
       chip.classList.remove('on');
-      cap.textContent = old ? 'Nouvelle cible' : 'Ta cible';
-      letter.textContent = target;
-      dial.classList.add('announce');
-      tone(784, { dur: 0.1, vol: 0.08 });
-      tone(1175, { dur: 0.16, vol: 0.08, delay: 0.09 });
+      cap.textContent = text;
+      letter.textContent = value;
+      dial.classList.add(drop ? 'drop' : 'announce');
+      if (drop) tone(392, { dur: 0.18, vol: 0.08 });
+      else {
+        tone(784, { dur: 0.1, vol: 0.08 });
+        tone(1175, { dur: 0.16, vol: 0.08, delay: 0.09 });
+      }
       buzz(20);
       await waitUntil(t + ANNOUNCE, signal);
-      dial.classList.remove('announce');
+      dial.classList.remove('announce', 'drop');
       letter.textContent = '';
       cap.textContent = '';
       remind();
@@ -161,13 +175,39 @@ export const veille = {
       await waitUntil(t, signal);
     }
 
+    // Changement de cible. Selon le niveau du moment : une cible s'ajoute, la plus ancienne est
+    // retirée, ou (le cas courant) la plus ancienne est remplacée. Celle qui part devient le piège.
+    async function change() {
+      const want = params(g.level).count;
+      if (!starting) switches++;
+      if (targets.length < want) {
+        const l = nextTarget(targets, old);
+        targets.push(l);
+        await present(l, !starting ? 'Cible en plus' : want > 1 ? `Cible ${targets.length} sur ${want}` : 'Ta cible');
+      } else if (targets.length > want) {
+        old = targets.shift();
+        await present(old, 'On l’oublie', true);
+      } else {
+        const gone = targets.shift();
+        const l = nextTarget([...targets, gone], old);
+        old = gone;
+        targets.push(l);
+        await present(l, want > 1 ? `Remplace ${gone}` : 'Nouvelle cible');
+      }
+      maxTargets = Math.max(maxTargets, targets.length);
+      left = blockLength(g.level);
+    }
+
+    while (targets.length < params(g.level).count) await change();
+    starting = false;
+
     while (t - start < total) {
-      if (left-- <= 0) { await announce(); continue; }
+      if (left-- <= 0) { await change(); continue; }
       const { every, show } = params(g.level);
       remind();
-      const value = nextLetter(g.level, target, old, prev);
-      // Cible : la lettre du moment. Piège : l'ancienne cible, qu'il faut laisser passer.
-      const item = { letter: value, target: value === target, lure: value === old, at: t - start, rt: null };
+      const value = nextLetter(targets, old, prev);
+      // Cible : une des lettres du moment. Piège : la dernière cible abandonnée, qu'il faut laisser passer.
+      const item = { letter: value, target: targets.includes(value), lure: value === old, at: t - start, rt: null };
       log.push(item);
       setProgress((t - start) / total);
       letter.textContent = value;
@@ -189,19 +229,19 @@ export const veille = {
     setProgress(1);
     chip.classList.remove('on');
 
-    const targets = log.filter(x => x.target);
-    const hits = targets.filter(x => x.rt != null);
+    const shown = log.filter(x => x.target);
+    const hits = shown.filter(x => x.rt != null);
     const fa = log.filter(x => !x.target && x.rt != null).length;
     const lures = log.filter(x => x.lure);
     const oldTaps = lures.filter(x => x.rt != null).length;
     const half = (from, to) => {
-      const part = targets.filter(x => x.at >= from && x.at < to);
+      const part = shown.filter(x => x.at >= from && x.at < to);
       return part.length ? `${part.filter(x => x.rt != null).length} / ${part.length}` : '–';
     };
-    const lateMisses = targets.filter(x => x.rt == null && x.at >= total / 2).length;
-    const earlyMisses = targets.length - hits.length - lateMisses;
+    const lateMisses = shown.filter(x => x.rt == null && x.at >= total / 2).length;
+    const earlyMisses = shown.length - hits.length - lateMisses;
     // Cibles repérées, pénalisées par les touches à tort.
-    const score = targets.length + fa ? Math.round((100 * hits.length) / (targets.length + fa)) : 100;
+    const score = shown.length + fa ? Math.round((100 * hits.length) / (shown.length + fa)) : 100;
     const next = g.level;
     const message = next > level
       ? `Vigilance solide : du niveau ${level} au niveau ${next} pendant l’exercice.`
@@ -211,7 +251,7 @@ export const veille = {
           ? 'L’attention a un peu baissé sur la fin : c’est le moment précis où l’exercice travaille.'
           : oldTaps && oldTaps >= fa - oldTaps
             ? 'L’ancienne cible t’a encore attiré. Au changement, prends une seconde pour la lâcher vraiment.'
-            : fa > targets.length - hits.length
+            : fa > shown.length - hits.length
               ? 'Quelques touches trop rapides : attends d’avoir reconnu la lettre avant de toucher.'
               : 'Belle constance du début à la fin, changements compris. On garde ce niveau pour consolider.';
 
@@ -219,19 +259,20 @@ export const veille = {
       level,
       nextLevel: next,
       score,
-      headline: `${hits.length} / ${targets.length}`,
-      headlineSub: targets.length > 1 ? 'cibles repérées' : 'cible repérée',
+      headline: `${hits.length} / ${shown.length}`,
+      headlineSub: shown.length > 1 ? 'cibles repérées' : 'cible repérée',
       message,
       lines: [
         ['Cibles, première moitié', half(0, total / 2)],
         ['Cibles, seconde moitié', half(total / 2, Infinity)],
         ['Touches à tort', fa],
         ['Anciennes cibles ignorées', `${lures.length - oldTaps} / ${lures.length}`],
-        ['Changements de cible', Math.max(0, switches)],
+        ['Changements de cible', switches],
+        maxTargets > 1 && ['Cibles à la fois', maxTargets],
         ['Temps de réaction moyen', hits.length ? `${mean(hits.map(x => x.rt))} ms` : '–'],
         maxLevel > level && ['Niveau le plus haut atteint', maxLevel],
       ].filter(Boolean),
-      data: { letters: log.length, targets: targets.length, hits: hits.length, fa, oldTaps, switches: Math.max(0, switches), lateMisses, earlyMisses, rt: mean(hits.map(x => x.rt)), maxLevel },
+      data: { letters: log.length, targets: shown.length, hits: hits.length, fa, oldTaps, switches, maxTargets, lateMisses, earlyMisses, rt: mean(hits.map(x => x.rt)), maxLevel },
     };
   },
 };

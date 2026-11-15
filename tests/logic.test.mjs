@@ -13,9 +13,8 @@ const { sentenceStart } = await import('../js/exercises/lecture.js');
 const gng = await import('../js/exercises/gonogo.js');
 const st = await import('../js/exercises/stroop.js');
 const sc = await import('../js/exercises/schulte.js');
-const bs = await import('../js/exercises/bascule.js');
+const sv = await import('../js/exercises/suivi.js');
 const vg = await import('../js/exercises/veille.js');
-const tp = await import('../js/exercises/tempo.js');
 const { breathCycles, RHYTHMS } = await import('../js/exercises/respiration.js');
 const { sessionRanks, dayScores, compareBy } = await import('../js/bilan.js');
 const { planFor, planMinutes } = await import('../js/screens/seance.js');
@@ -209,72 +208,88 @@ test('Schulte : chaque nombre une seule fois, taille de grille bornée', () => {
   assert.equal(sc.nextSize(sc.MIN_SIZE, 9), sc.MIN_SIZE);
 });
 
-test('Bascule : la question change plus souvent avec le niveau, jamais plus de cinq chiffres d’affilée', () => {
-  const rate = level => {
-    let prev = null, switches = 0;
-    const n = 20000;
-    for (let i = 0; i < n; i++) {
-      const t = bs.nextTrial(prev, level);
-      assert.ok(bs.DIGITS.includes(t.digit) && t.digit !== 5);
-      assert.ok(bs.RULES[t.rule]);
-      if (prev) {
-        assert.notEqual(t.digit, prev.digit);
-        assert.equal(t.switched, t.rule !== prev.rule);
-        assert.equal(t.run, t.switched ? 1 : prev.run + 1);
-      } else assert.ok(!t.switched && t.run === 1);
-      assert.ok(t.run <= 5);
-      if (t.switched) switches++;
-      prev = t;
-    }
-    return switches / n;
+test('Suivi : les billes restent dans la zone, gardent leur vitesse et ne se chevauchent pas', () => {
+  const w = 340, hgt = 470, r = 20, v = 150;
+  const balls = sv.makeBalls(12, w, hgt, r, v);
+  assert.equal(balls.length, 12);
+  const apart = () => {
+    let min = Infinity;
+    balls.forEach((a, i) => balls.slice(i + 1).forEach(b => { min = Math.min(min, Math.hypot(a.x - b.x, a.y - b.y)); }));
+    return min;
   };
-  const low = rate(1), high = rate(bs.MAX_LEVEL);
-  assert.ok(low > 0.2 && low < 0.36, `niveau 1 : ${low}`);
-  assert.ok(Math.abs(high - 0.5) < 0.03, `niveau max : ${high}`);
-  assert.equal(bs.DEADLINES.length, bs.MAX_LEVEL + 1);
-  for (let lv = 2; lv <= bs.MAX_LEVEL; lv++) assert.ok(bs.DEADLINES[lv] < bs.DEADLINES[lv - 1], `niveau ${lv}`);
+  assert.ok(apart() >= 2 * r, 'billes superposées au départ');
+  const from = balls.map(b => ({ x: b.x, y: b.y }));
+  for (let i = 0; i < 60 * 60; i++) { // une minute à 60 images par seconde
+    sv.step(balls, 1 / 60, w, hgt, r);
+    for (const b of balls) {
+      assert.ok(b.x >= r - 1e-6 && b.x <= w - r + 1e-6 && b.y >= r - 1e-6 && b.y <= hgt - r + 1e-6, 'bille sortie de la zone');
+      assert.equal(b.v, v);
+      assert.ok(Number.isFinite(b.a));
+    }
+    assert.ok(apart() >= 1.4 * r, `billes qui se chevauchent : ${apart()}`);
+  }
+  assert.ok(balls.some((b, i) => Math.hypot(b.x - from[i].x, b.y - from[i].y) > 3 * r), 'rien ne bouge');
+  // Même une zone trop petite finit par être remplie.
+  assert.equal(sv.makeBalls(12, 200, 200, 20, v).length, 12);
 });
 
-test('Bascule : bonne réponse selon la règle, autant de chiffres piégeux que de simples', () => {
-  const { parite, taille } = bs.RULES;
-  assert.deepEqual(bs.DIGITS.map(parite.side), [0, 1, 0, 1, 1, 0, 1, 0]); // impair à gauche, pair à droite
-  assert.deepEqual(bs.DIGITS.map(taille.side), [0, 0, 0, 0, 1, 1, 1, 1]); // petit à gauche, grand à droite
-  // La moitié des chiffres demandent une réponse différente selon la question.
-  assert.equal(bs.DIGITS.filter(d => parite.side(d) !== taille.side(d)).length, 4);
-});
-
-test('Veille : une cible toutes les N lettres, autant d’anciennes cibles, jamais deux fois la même lettre', () => {
-  for (const level of [1, 5, vg.MAX_LEVEL]) {
-    const every = vg.params(level).targetEvery;
-    let prev = null, targets = 0, lures = 0;
-    const n = 60000;
-    for (let i = 0; i < n; i++) {
-      const l = vg.nextLetter(level, 'K', 'M', prev);
-      assert.ok(vg.LETTERS.includes(l));
-      assert.notEqual(l, prev, 'même lettre deux fois de suite');
-      if (l === 'K') targets++;
-      if (l === 'M') lures++;
-      prev = l;
+test('Suivi : de 2 à 5 billes à suivre, toujours une majorité de leurres, cibles tirées sans doublon', () => {
+  for (let lv = 1; lv <= sv.MAX_LEVEL; lv++) {
+    const p = sv.params(lv);
+    assert.ok(p.track >= 2 && p.track <= 5 && p.total >= 2 * p.track && p.total <= 12);
+    assert.ok(p.speed > 0.2 && p.speed < 0.5 && p.seconds >= 5 && p.seconds <= 9);
+    if (lv > 1) {
+      const q = sv.params(lv - 1);
+      assert.ok(p.track >= q.track && p.total >= q.total && p.seconds > q.seconds);
+      // À nombre de billes égal, ça va plus vite ; une bille de plus, et la vitesse redescend un peu.
+      assert.ok(p.track > q.track ? p.speed < q.speed : p.speed > q.speed, `niveau ${lv}`);
     }
-    assert.ok(Math.abs(targets / n - 1 / every) < 0.012, `niveau ${level} : ${targets / n}`);
-    assert.ok(Math.abs(lures / targets - 1) < 0.12, `pièges niveau ${level} : ${lures / targets}`);
-    // Avant le premier changement, il n'y a pas d'ancienne cible : la cible garde sa fréquence.
-    prev = null; targets = 0;
-    for (let i = 0; i < n; i++) {
-      prev = vg.nextLetter(level, 'K', null, prev);
-      if (prev === 'K') targets++;
+    for (let i = 0; i < 50; i++) {
+      const t = sv.pickTargets(p.total, p.track);
+      assert.equal(new Set(t).size, p.track);
+      assert.ok(t.every(n => Number.isInteger(n) && n >= 0 && n < p.total));
     }
-    assert.ok(Math.abs(targets / n - 1 / every) < 0.012);
   }
 });
 
-test('Veille : le rythme accélère avec le niveau, la cible change de plus en plus souvent', () => {
+test('Veille : une lettre sur cinq est une cible, quel que soit leur nombre, jamais deux fois la même lettre', () => {
+  for (const targets of [['K'], ['K', 'R'], ['K', 'R', 'D']]) {
+    let prev = null, lures = 0;
+    const seen = Object.fromEntries(targets.map(l => [l, 0]));
+    const n = 60000;
+    for (let i = 0; i < n; i++) {
+      const l = vg.nextLetter(targets, 'M', prev);
+      assert.ok(vg.LETTERS.includes(l));
+      assert.notEqual(l, prev, 'même lettre deux fois de suite');
+      if (l in seen) seen[l]++;
+      if (l === 'M') lures++;
+      prev = l;
+    }
+    const hits = Object.values(seen).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(hits / n - 1 / vg.TARGET_EVERY) < 0.012, `${targets.length} cibles : ${hits / n}`);
+    assert.ok(Math.abs(lures / n - 1 / vg.LURE_EVERY) < 0.012, `pièges : ${lures / n}`);
+    // Chaque cible revient à peu près aussi souvent que les autres.
+    for (const c of Object.values(seen)) assert.ok(Math.abs(c / hits - 1 / targets.length) < 0.03);
+    // Avant le premier changement, il n'y a pas d'ancienne cible : les cibles gardent leur fréquence.
+    prev = null;
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      prev = vg.nextLetter(targets, null, prev);
+      if (targets.includes(prev)) count++;
+    }
+    assert.ok(Math.abs(count / n - 1 / vg.TARGET_EVERY) < 0.012);
+  }
+});
+
+test('Veille : de une à trois cibles, un rythme qui accélère doucement, des changements plus fréquents', () => {
+  assert.deepEqual([1, 3, 4, 6, 7, vg.MAX_LEVEL].map(lv => vg.params(lv).count), [1, 1, 2, 2, 3, 3]);
   for (let lv = 1; lv <= vg.MAX_LEVEL; lv++) {
     const p = vg.params(lv);
-    assert.ok(p.show >= 250, `niveau ${lv} illisible`);
+    assert.ok(p.show >= 400, `niveau ${lv} illisible`);
+    assert.ok(p.every >= 800, `niveau ${lv} trop rapide pour ${p.count} cibles`);
     assert.ok(p.every - vg.JITTER - p.show >= 150, `niveau ${lv} : lettres collées`);
     const [min, max] = p.block;
-    assert.ok(min >= 2 * p.targetEvery - 6 && min < max);
+    assert.ok(min >= 2 * vg.TARGET_EVERY && min < max);
     for (let i = 0; i < 200; i++) {
       const len = vg.blockLength(lv);
       assert.ok(len >= min && len <= max);
@@ -282,36 +297,15 @@ test('Veille : le rythme accélère avec le niveau, la cible change de plus en p
     if (lv > 1) {
       const q = vg.params(lv - 1);
       assert.ok(p.every < q.every && p.show < q.show);
-      assert.ok(p.targetEvery >= q.targetEvery && max < q.block[1]);
+      assert.ok(p.count >= q.count && max < q.block[1]);
     }
   }
+  assert.ok(vg.HIDE_FROM > 7 && vg.HIDE_FROM <= vg.MAX_LEVEL);
   for (let i = 0; i < 2000; i++) {
-    const next = vg.nextTarget('K', 'M');
-    assert.ok(vg.LETTERS.includes(next) && next !== 'K' && next !== 'M');
+    const next = vg.nextTarget(['K', 'R'], 'M');
+    assert.ok(vg.LETTERS.includes(next) && !'KRM'.includes(next));
   }
-  assert.ok(vg.LETTERS.includes(vg.nextTarget(null, null)));
-});
-
-test('Tempo : durées dans la plage et sans redite, cible de plus en plus étroite', () => {
-  for (let lv = 1; lv <= tp.MAX_LEVEL; lv++) {
-    const [min, max] = tp.range(lv);
-    assert.ok(max - min + 1 >= 6, `plage trop courte au niveau ${lv}`);
-    const used = [];
-    for (let k = 0; k < 6; k++) {
-      const d = tp.pickDuration(lv, used);
-      assert.ok(Number.isInteger(d) && d >= min && d <= max);
-      assert.ok(!used.includes(d));
-      used.push(d);
-    }
-    if (lv > 1) assert.ok(tp.TOLERANCES[lv] < tp.TOLERANCES[lv - 1]);
-  }
-  // Toute la plage déjà demandée : on retombe sur une durée valide.
-  assert.equal(tp.pickDuration(1, [4, 5, 6, 7, 8, 9, 10]) >= 4, true);
-  assert.equal(tp.TOLERANCES.length, tp.MAX_LEVEL + 1);
-  assert.ok(tp.judge(10, 11, 1).ok); // 10 % d'écart, 25 % tolérés
-  assert.ok(!tp.judge(10, 11, tp.MAX_LEVEL).ok); // 5 % tolérés
-  assert.ok(tp.judge(10, 9.6, tp.MAX_LEVEL).ok);
-  assert.ok(Math.abs(tp.judge(10, 8, 1).error + 0.2) < 1e-9); // 20 % trop tôt
+  assert.ok(vg.LETTERS.includes(vg.nextTarget([], null)));
 });
 
 test('Respiration : 6 respirations par minute', () => {
@@ -323,7 +317,7 @@ test('Séance : les exercices choisis, une fois chacun, la respiration en premie
   const ids = list => planFor(list).map(s => s.ex.id);
   assert.deepEqual(ids(['lecture', 'respiration', 'nback']), ['respiration', 'nback', 'lecture']);
   assert.deepEqual(ids(['stroop', 'calcul']), ['calcul', 'stroop']);
-  assert.deepEqual(ids(['tempo', 'veille', 'bascule', 'schulte']), ['schulte', 'bascule', 'veille', 'tempo']);
+  assert.deepEqual(ids(['veille', 'suivi', 'schulte']), ['schulte', 'suivi', 'veille']);
   assert.deepEqual(ids([]), []);
   assert.ok(planFor(['respiration', 'nback'])[0].warmup);
   assert.ok(!planFor(['respiration', 'nback'])[1].warmup);
