@@ -66,7 +66,8 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: site-security-headers@kubernetescrd
+    # auth-lobby : Traefik demande au lobby si Focus est ouvert au public (bouton de fabienjegu.fr/espace) ou réservé.
+    traefik.ingress.kubernetes.io/router.middlewares: site-auth-lobby@kubernetescrd,site-security-headers@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
