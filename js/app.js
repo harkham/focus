@@ -56,7 +56,8 @@ function route() {
 }
 
 applyTheme();
-if (currentPath() === 'soir') history.replaceState(null, '', '#/relaxation'); // ancienne adresse
+// Ancienne adresse de l'écran du soir (les versions ≤ 1.7 s'y ouvraient d'elles-mêmes le soir) : on arrive sur Exercices.
+if (currentPath() === 'soir') history.replaceState(null, '', '#/');
 window.addEventListener('hashchange', route);
 route();
 
