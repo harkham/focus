@@ -1,28 +1,33 @@
 // Prépare les sons d'ambiance du mode Relaxation (dossier sons/) à partir d'enregistrements libres :
 // freesound.org (extraits « hq » en .ogg), et les projets Blanket et Moodist pour quelques-uns.
-// Pour chaque son : on prend au plus `max` secondes à partir de `start`, on fond la fin sur le début
+// Pour chaque son : on prend `durée` secondes à partir de `start`, on fond la fin sur le début
 // pour que la boucle ne s'entende pas, on ramène tous les sons au même niveau, puis on encode en AAC.
-// Usage (macOS) : FFMPEG=/chemin/vers/ffmpeg node tools/make_sounds.mjs dossier-des-sources [nom…]
+// Usage : FFMPEG=/chemin/vers/ffmpeg node tools/make_sounds.mjs dossier-des-sources [nom…]
+// Encodeur : afconvert (macOS) s'il existe, sinon fdkaac (FDKAAC=/chemin/vers/fdkaac, paquet « fdkaac »).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const FDKAAC = process.env.FDKAAC || 'fdkaac';
+const APPLE = spawnSync('afconvert', ['-h']).error === undefined;
 const src = process.argv[2];
 if (!src) throw new Error('Indique le dossier des enregistrements sources.');
 const only = process.argv.slice(3);
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'sons');
 mkdirSync(out, { recursive: true });
 
-const RATE = 44100;
+const RATE = 48000; // les sons ajoutés en novembre 2026 ; les premiers ont été faits à 44 100 Hz
 const PAD = 0.25; // marge recopiée de part et d'autre de la boucle (voir js/sons.js)
-const MAX = 80; // durée des boucles (s) : assez long pour ne pas s'entendre, assez court pour rester léger
+// Durée prise dans la source (boucle + fondu), en secondes. Les premiers sons font 80 s ; les nouveaux
+// 3 min environ. Plus long coûterait trop de mémoire : un son décodé pèse ~0,4 Mo par seconde.
+const MAX = 80;
 const TARGET = -28; // niveau visé (LUFS)
 const BODY = 0.5; // plafond du « corps » du son (hors éclats rares), pour les sons à crêtes : tonnerre, feu, carillons
 const KNEE = 0.75; // au-delà, les éclats les plus forts sont arrondis en douceur
 
-// [fichier source, nom chez nous, début (s), fondu (s), correction de volume (dB)]
+// [fichier source, nom chez nous, début (s), fondu (s), correction de volume (dB), durée (s, MAX par défaut)]
 // La correction baisse les sons très graves (chat, train, vent), que la mesure en LUFS sous-estime.
 // Sources : fs/… = freesound.org (numéro du son en commentaire), le reste = Blanket (.ogg) et Moodist (.mp3).
 const SOUNDS = [
@@ -49,6 +54,16 @@ const SOUNDS = [
   ['inside-a-train.mp3', 'train', 0, 3, -4],
   ['fs/bateau.ogg', 'bateau', 10, 4, 0], // myLoop, 851577
   ['fs/cafe.ogg', 'cafe', 30, 5, -1], // JarredGibb, 233281
+  // Boucles de 3 min. Début choisi là où la fin et le début se ressemblent le plus (niveau, timbre).
+  ['fs/pluie-foret.ogg', 'pluieforet', 156.5, 8, 0, 188], // tim.kahn, 169031 (CC BY 4.0)
+  ['fs/sous-l-eau.ogg', 'sousleau', 108.5, 8, -6, 188], // Kinoton, 393819
+  ['fs/grenouilles.ogg', 'grenouilles', 336.5, 8, 0, 188], // musicbrain, 426462
+  ['fs/cigales.ogg', 'cigales', 89.5, 8, 0, 188], // simous00, 852877
+  ['fs/jungle.ogg', 'jungle', 89.5, 8, 0, 188], // kyles, 450536
+  ['fs/blizzard.ogg', 'blizzard', 111, 8, -2, 188], // DBlover, 505999
+  ['fs/avion.ogg', 'avion', 53, 8, -4, 188], // LG, 69866 (CC BY 4.0)
+  // Horloge : la boucle fait un nombre entier de tic-tac (180,145 s, mesuré), le fondu tient entre deux tics.
+  ['fs/horloge.ogg', 'horloge', 293.038, 0.3, 0, 180.445], // photogtony, 242008
 ];
 
 // Fichier WAV en nombres flottants 32 bits.
@@ -63,12 +78,14 @@ function wav(samples) {
 }
 
 let total = 0;
-for (const [from, name, start, fadeS, db] of SOUNDS) {
+for (const [from, name, start, fadeS, db, dur] of SOUNDS) {
   if (only.length && !only.includes(name)) continue;
-  const raw = execFileSync(FFMPEG, ['-v', 'error', '-ss', String(start), '-i', join(src, from), '-t', String(MAX + 1),
-    '-f', 'f32le', '-ac', '2', '-ar', String(RATE), '-'], { maxBuffer: 1 << 30 });
+  const raw = execFileSync(FFMPEG, ['-v', 'error', '-ss', String(start), '-i', join(src, from), '-t', String((dur ?? MAX) + 1),
+    '-af', 'aresample=resampler=soxr:precision=28', '-f', 'f32le', '-ac', '2', '-ar', String(RATE), '-'], { maxBuffer: 1 << 30 });
   const x = new Float32Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 8) * 2);
-  const frames = Math.min(x.length / 2, Math.round(MAX * RATE));
+  // Sans durée indiquée : MAX secondes au plus. Avec : exactement, sinon on s'arrête.
+  const frames = Math.min(x.length / 2, Math.round((dur ?? MAX) * RATE));
+  if (dur && frames < Math.round(dur * RATE)) throw new Error(`${name} : source trop courte pour ${dur} s à partir de ${start} s`);
   const fade = Math.round(Math.min(fadeS, frames / RATE / 5) * RATE);
   const loop = frames - fade;
   const pad = Math.round(PAD * RATE);
@@ -114,8 +131,10 @@ for (const [from, name, start, fadeS, db] of SOUNDS) {
   }
   writeFileSync(tmp, wav(file));
   const m4a = join(out, `${name}.m4a`);
-  // Encodeur AAC d'Apple, bien meilleur que celui de ffmpeg à débit égal.
-  execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '128000', '-s', '2', '-q', '127', tmp, m4a]);
+  // Encodeur AAC d'Apple, ou à défaut FDK (VBR 4, aigus jusqu'à 20 kHz : 130 à 230 kbit/s selon le son), tous deux bien meilleurs
+  // que celui de ffmpeg. Tous deux signalent le décalage de l'encodeur (iTunSMPB) : le décodeur le retire.
+  if (APPLE) execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '128000', '-s', '2', '-q', '127', tmp, m4a]);
+  else execFileSync(FDKAAC, ['-S', '-m', '4', '-w', '20000', '-G', '0', '-o', m4a, tmp]);
   rmSync(tmp);
   const size = statSync(m4a).size;
   total += size;

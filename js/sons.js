@@ -14,6 +14,7 @@ export const GROUPS = [
     rec('vitre', 'Pluie sur la vitre', 'Bien à l’abri', 'vitre', '#8fa8ff'),
     rec('toit', 'Pluie sur le toit', 'Douce, sur les tuiles', 'toit', '#74d0ff'),
     rec('tente', 'Pluie sur la tente', 'Au chaud dans le duvet', 'tente', '#b79cff'),
+    rec('pluieforet', 'Pluie en forêt', 'Les gouttes sur les feuilles', 'arbre', '#5fd39a'),
     rec('tonnerre', 'Tonnerre', 'L’orage gronde au loin', 'eclair', '#ffd166'),
   ] },
   { title: 'Eau', sounds: [
@@ -22,6 +23,8 @@ export const GROUPS = [
     rec('ruisseau', 'Ruisseau', 'L’eau qui court', 'ruisseau', '#7de38f'),
     rec('riviere', 'Rivière', 'Elle gargouille en forêt', 'riviere', '#45e3c4'),
     rec('cascade', 'Cascade', 'Une chute d’eau continue', 'cascade', '#5ecbff'),
+    rec('grenouilles', 'Grenouilles', 'Le chœur de l’étang', 'grenouille', '#8ee05a'),
+    rec('sousleau', 'Sous l’eau', 'Le monde du silence', 'bulles', '#4aa8ff'),
   ] },
   { title: 'Nature', sounds: [
     rec('vent', 'Vent', 'Un vrai vent, ample et lent', 'vent', '#c9b8ff'),
@@ -30,6 +33,9 @@ export const GROUPS = [
     rec('oiseaux', 'Oiseaux', 'Quelques chants au jardin', 'oiseau', '#ffb25e'),
     rec('foret', 'Forêt', 'Le chœur des oiseaux à l’aube', 'arbre', '#6ee79a'),
     rec('nuit', 'Nuit d’été', 'Les grillons dans le noir', 'moon', '#9b7cff'),
+    rec('cigales', 'Cigales', 'L’été, en plein soleil', 'sun', '#ffd23f'),
+    rec('jungle', 'Jungle la nuit', 'Insectes et grenouilles d’Amazonie', 'palmier', '#3fcf8e'),
+    rec('blizzard', 'Tempête de neige', 'Le vent d’hiver qui hurle', 'flocon', '#cfe8ff'),
   ] },
   { title: 'Cocon', sounds: [
     rec('chat', 'Chat', 'Il ronronne contre toi', 'chat', '#ffab6e'),
@@ -37,8 +43,10 @@ export const GROUPS = [
     rec('vinyle', 'Vinyle', 'Le disque qui craque', 'disque', '#e85d8f'),
     rec('cafe', 'Café', 'Le brouhaha d’une salle', 'tasse', '#d49a6a'),
     rec('train', 'Train', 'Le roulis du wagon', 'train', '#ff9470'),
+    rec('avion', 'Avion', 'Le souffle de la cabine', 'avion', '#a9b8d6'),
     rec('bateau', 'Bateau', 'Dans la cabine d’un voilier', 'bateau', '#45c8e3'),
     rec('village', 'Village la nuit', 'Calme, quelques bruits lointains', 'home', '#74bcff'),
+    rec('horloge', 'Horloge', 'Son tic-tac régulier', 'horloge', '#e8c48a'),
   ] },
   { title: 'Bruits', sounds: [
     calc('blanc', 'Bruit blanc', 'Un souffle clair, qui masque tout', '#fbeadb', 'white', 0.09),
@@ -49,10 +57,10 @@ export const GROUPS = [
 export const SOUNDS = GROUPS.flatMap(g => g.sounds);
 const BY_ID = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
 export const FILES = SOUNDS.filter(s => s.file).map(s => s.file);
-export const FILES_MO = 29; // poids de tous les enregistrements (vérifié par les tests)
+export const FILES_MO = 58; // poids de tous les enregistrements (vérifié par les tests)
 
 // Auteurs des enregistrements, tous publiés sur freesound.org sauf mention contraire.
-export const CREDITS = 'Enregistrements de freesound.org : alex36917 (pluie, CC BY), Luftrum (vagues, CC BY), unfa, richwise, pulswelle, jackmichaelking, gluckose, nicoproson, datapopstar2, UnderlinedDesigns, visionear, kvgarlic, squashy555, Defelozedd94, AstronautDown, Littleboot, WhiteNoiseSleeper, myLoop et JarredGibb (CC0). Tonnerre, feuillage, train et village : projet Moodist (licences Pixabay et CC0).';
+export const CREDITS = 'Enregistrements de freesound.org : alex36917 (pluie, CC BY), Luftrum (vagues, CC BY), tim.kahn (pluie en forêt, CC BY), LG (avion, CC BY), unfa, richwise, pulswelle, jackmichaelking, gluckose, nicoproson, datapopstar2, UnderlinedDesigns, visionear, kvgarlic, squashy555, Defelozedd94, AstronautDown, Littleboot, WhiteNoiseSleeper, myLoop, JarredGibb, Kinoton, musicbrain, simous00, kyles, DBlover et photogtony (CC0). Tonnerre, feuillage, train et village : projet Moodist (licences Pixabay et CC0).';
 
 const REC_GAIN = 1.8; // les enregistrements sont gravés bas (−28 LUFS) : on les remonte au niveau des bruits
 export const SOUNDS_CACHE = 'ambiance-sons-2'; // même cache que le service worker (sw.js)
