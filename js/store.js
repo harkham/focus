@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = {
   relaxCarillon: true, // une note douce à chaque inspiration et expiration
   relaxVagues: true, // vagues qui suivent le souffle pendant la respiration
   relaxMix: { pluie: 0.6 }, // sons d'ambiance : volume de chaque son, de 0 à 1
+  relaxPresets: [], // mélanges enregistrés : [{ id, name, mix }]
   relaxMinuterie: 30, // arrêt automatique des sons, en minutes (0 : sans fin)
   opts: {}, // dernières options choisies, par exercice
 };
@@ -26,7 +27,7 @@ function fresh() {
   return {
     version: 1,
     createdAt: Date.now(),
-    settings: { ...DEFAULT_SETTINGS, relaxMix: { ...DEFAULT_SETTINGS.relaxMix }, opts: {} },
+    settings: { ...DEFAULT_SETTINGS, relaxMix: { ...DEFAULT_SETTINGS.relaxMix }, relaxPresets: [], opts: {} },
     levels: {},
     sessions: [],
     checkins: [],
@@ -49,6 +50,7 @@ function normalize(d) {
   for (const k of Object.keys(settings)) if (k.startsWith('soir') || k === 'seanceBreath') delete settings[k];
   delete settings.opts.respiration;
   settings.relaxMix = { ...(d.settings?.relaxMix && typeof d.settings.relaxMix === 'object' ? d.settings.relaxMix : base.settings.relaxMix) };
+  settings.relaxPresets = Array.isArray(d.settings?.relaxPresets) ? d.settings.relaxPresets.map(p => ({ ...p })) : [];
   const { soirs, soirPlan, ...rest } = d; // anciennes données de l'atterrissage
   return {
     ...base,

@@ -905,6 +905,38 @@ body.nuit, .nuit {
 .mix-row:not(.on) .mix-name { color: var(--muted); }
 .mix-choose { min-height: 50px; font-size: 16px; }
 
+/* Mélanges enregistrés : des pastilles avec les couleurs de leurs sons. */
+.presets:empty { display: none; }
+.presets { margin-top: 18px; }
+.presets-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.presets-head .mix-group { margin: 0 0 8px; }
+.presets .mix-empty { margin: 0 0 10px; }
+.preset-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.preset-chip {
+  appearance: none; border: 0; cursor: pointer; min-height: 44px; max-width: 100%; padding: 8px 14px 8px 10px; border-radius: 99px;
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--surface-2); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600;
+  transition: background 0.18s, box-shadow 0.18s, transform 0.12s;
+}
+.preset-chip:active { transform: scale(0.96); }
+.preset-chip[aria-pressed="true"] { background: color-mix(in srgb, #9b7cff 24%, var(--surface-2)); box-shadow: inset 0 0 0 2px #9b7cff; }
+.preset-chip.editing { background: var(--bad-soft); color: var(--bad); }
+.preset-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-dots { flex: none; display: inline-flex; }
+.preset-dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--surface-2); }
+.preset-dots i + i { margin-left: -4px; }
+.preset-hint { margin: 8px 2px 0; font-size: 14px; color: var(--muted); }
+.preset-save { margin-top: 10px; min-height: 48px; font-size: 16px; }
+.preset-save:disabled { opacity: 0.55; cursor: default; font-size: 14px; }
+.preset-form { display: grid; gap: 8px; margin-top: 10px; }
+.preset-input {
+  width: 100%; min-height: 50px; padding: 12px 16px; border: 2px solid var(--line); border-radius: 16px;
+  background: var(--surface-2); color: var(--ink); font: inherit; font-size: 17px;
+}
+.preset-input:focus { outline: none; border-color: #9b7cff; }
+.preset-form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.preset-form-actions .btn { min-height: 48px; font-size: 16px; }
+
 /* Bibliothèque de sons : plein écran, une grille de tuiles par famille. */
 .sheet { position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); animation: sheet-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(24px); } }

@@ -75,6 +75,46 @@ export function cleanMix(mix) {
   return out;
 }
 
+// ---------- Mélanges enregistrés ----------
+// Des combinaisons de sons nommées, à rappeler d'un toucher : { id, name, mix }.
+
+export const MAX_PRESETS = 12;
+export const PRESET_NAME_MAX = 32;
+
+// Deux mélanges sont les mêmes s'ils ont les mêmes sons, à des volumes presque égaux.
+export function sameMix(a, b) {
+  const x = cleanMix(a), y = cleanMix(b);
+  const ids = Object.keys(x);
+  return ids.length === Object.keys(y).length && ids.every(id => Math.abs(x[id] - (y[id] ?? 0)) < 0.02);
+}
+
+// Nom proposé pour un mélange : ses sons, du plus fort au plus doux (« Pluie, Feu de bois et Chat »).
+export function mixName(mix) {
+  const ids = Object.entries(cleanMix(mix)).sort((a, b) => b[1] - a[1]).map(([id]) => BY_ID[id].label);
+  if (ids.length > 3) return `${ids.slice(0, 2).join(', ')} et ${ids.length - 2} autres`;
+  return ids.length > 1 ? `${ids.slice(0, -1).join(', ')} et ${ids.at(-1)}` : ids[0] ?? '';
+}
+
+// Mélanges enregistrés → liste valide : nom non vide, au moins un son connu, pas plus de MAX_PRESETS.
+export function cleanPresets(list) {
+  if (!Array.isArray(list)) return [];
+  return list.flatMap(p => {
+    const mix = cleanMix(p?.mix);
+    const name = String(p?.name ?? '').trim().slice(0, PRESET_NAME_MAX) || mixName(mix);
+    return Object.keys(mix).length && p?.id ? [{ id: String(p.id), name, mix }] : [];
+  }).slice(0, MAX_PRESETS);
+}
+
+// Enregistre `mix` sous `name`. Un mélange du même nom est remplacé (pour le mettre à jour).
+export function addPreset(list, name, mix, id) {
+  const clean = cleanMix(mix);
+  name = name.trim().slice(0, PRESET_NAME_MAX) || mixName(clean);
+  const same = list.find(p => p.name.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'));
+  if (same) return list.map(p => (p === same ? { ...p, name, mix: clean } : p));
+  if (list.length >= MAX_PRESETS) return list;
+  return [...list, { id, name, mix: clean }];
+}
+
 // Un seul exemplaire de chaque son en mémoire, chargé à la première écoute.
 const buffers = new Map();
 function load(c, sound) {
@@ -230,9 +270,9 @@ export const mixer = {
     return true;
   },
 
-  setLevel(id, v) {
+  setLevel(id, v, fade) {
     if (v > 0) mix[id] = Math.min(1, v); else delete mix[id];
-    if (live) setVoice(id);
+    if (live) setVoice(id, fade);
   },
 
   setTimer(minutes) {

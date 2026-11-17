@@ -5,13 +5,14 @@ import { h, wait, waitUntil, isAbort, fr, segmented, formatTime } from '../ui.js
 import { icon } from '../icons.js';
 import { store } from '../store.js';
 import { unlockAudio, ambience, chime, breathCue, playbackSession } from '../audio.js';
-import { GROUPS, SOUNDS, TIMERS, mixer, cleanMix } from '../sons.js';
+import { GROUPS, SOUNDS, TIMERS, mixer, cleanMix, cleanPresets, sameMix, mixName, addPreset, MAX_PRESETS, PRESET_NAME_MAX } from '../sons.js';
 import { applyTheme } from './settings.js';
 import { breathPlan, sky, DUREES, RYTHMES } from '../relax.js';
 
 const NIGHT = '#130b21'; // fond de nuit (barre d'état comprise)
 const isNight = () => { const hr = new Date().getHours(); return hr >= 21 || hr < 5; };
 const DEFAULT_MIX = { pluie: 0.6 };
+const BY_ID = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
 
 // Tant qu'on est sur cet écran : palette de nuit et thème sombre, quel que soit le réglage.
 function nightMode(signal) {
@@ -175,6 +176,99 @@ export function relaxScreen(root, { signal }) {
     else if (v > 0) playSounds(); // régler un son lance l'écoute
   }
 
+  // ---------- Mélanges enregistrés ----------
+
+  function presets() { return cleanPresets(store.settings.relaxPresets); }
+
+  // Rappelle un mélange : il remplace celui en cours (en fondu s'il joue), ou se lance.
+  function applyPreset(p) {
+    const mix = cleanMix(p.mix);
+    store.setSetting('relaxMix', mix);
+    Object.assign(last, mix);
+    shown = new Set(Object.keys(mix));
+    if (!mixer.playing) return playSounds();
+    for (const { id } of SOUNDS) mixer.setLevel(id, mix[id] ?? 0, 1.5);
+  }
+
+  // Les mélanges en pastilles (un toucher les rappelle), et de quoi enregistrer le mélange en cours.
+  function presetsPanel(onApply) {
+    const el = h('div', { class: 'presets' });
+    let editing = false; // mode « Gérer » : un toucher supprime
+    let naming = null; // champ du nom ouvert : on ne redessine pas pendant la saisie
+
+    function save(name) {
+      const uid = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      store.setSetting('relaxPresets', addPreset(presets(), name, savedMix(), uid));
+      naming = null;
+      paint();
+    }
+
+    function nameForm() {
+      const input = h('input', {
+        type: 'text', class: 'preset-input', maxlength: PRESET_NAME_MAX, enterkeyhint: 'done',
+        'aria-label': 'Nom du mélange', value: mixName(savedMix()),
+      });
+      const cancel = () => { naming = null; paint(); };
+      input.addEventListener('input', () => { input.value = input.value.slice(0, PRESET_NAME_MAX); });
+      input.addEventListener('keydown', e => { if (e.key === 'Escape') cancel(); });
+      const form = h('form', { class: 'preset-form', onsubmit: e => { e.preventDefault(); save(input.value); } },
+        input,
+        h('div', { class: 'preset-form-actions' },
+          h('button', { type: 'button', class: 'btn btn-ghost', onclick: cancel }, 'Annuler'),
+          h('button', { type: 'submit', class: 'btn btn-sunset' }, 'Enregistrer')));
+      requestAnimationFrame(() => { input.focus(); input.select(); });
+      return form;
+    }
+
+    function paint(force) {
+      if (naming && !force) return;
+      const list = presets();
+      const mix = savedMix();
+      const hasMix = Object.keys(mix).length > 0;
+      const current = list.find(p => sameMix(p.mix, mix));
+      if (!list.length) editing = false;
+      if (!list.length && !hasMix) return el.replaceChildren();
+
+      const chips = list.map(p => h('button', {
+        type: 'button', class: `preset-chip${editing ? ' editing' : ''}`,
+        'aria-pressed': String(!editing && p === current),
+        'aria-label': editing ? `Supprimer : ${p.name}` : `${p.name} : ${mixName(p.mix)}`,
+        onclick: () => {
+          if (editing) {
+            store.setSetting('relaxPresets', list.filter(q => q !== p));
+            paint();
+          } else {
+            applyPreset(p);
+            onApply();
+          }
+        },
+      },
+      h('span', { class: 'preset-dots', 'aria-hidden': 'true' },
+        Object.keys(p.mix).slice(0, 4).map(id => h('i', { style: `--c:${BY_ID[id].color}` }))),
+      h('span', { class: 'preset-name' }, p.name),
+      editing ? icon('close', 16) : null));
+
+      const full = list.length >= MAX_PRESETS;
+      const canSave = hasMix && !current && !editing;
+      el.replaceChildren(...[
+        h('div', { class: 'presets-head' },
+          h('h3', { class: 'mix-group' }, 'Mes mélanges'),
+          list.length ? h('button', { type: 'button', class: 'link-btn', onclick: () => { editing = !editing; paint(); } },
+            editing ? 'Terminé' : 'Gérer') : null),
+        list.length
+          ? h('div', { class: 'preset-chips' }, chips)
+          : h('p', { class: 'mix-empty' }, 'Enregistre un mélange qui te plaît pour le retrouver d’un toucher.'),
+        editing ? h('p', { class: 'preset-hint' }, 'Touche un mélange pour le supprimer.') : null,
+        !canSave ? null : naming ?? h('button', {
+          type: 'button', class: 'btn btn-ghost btn-block preset-save', disabled: full,
+          onclick: () => { naming = nameForm(); paint(true); },
+        }, icon('plus', 20), full ? `${MAX_PRESETS} mélanges au plus : supprimes-en un` : 'Enregistrer ce mélange'),
+      ].filter(Boolean)); // replaceChildren écrirait « null » en toutes lettres
+    }
+    paint();
+    return { el, paint };
+  }
+
   function mixerPanel() {
     shown ??= new Set(Object.keys(savedMix()));
     const rowsEl = h('div', { class: 'mix-rows' });
@@ -226,12 +320,14 @@ export function relaxScreen(root, { signal }) {
         h('span', {}, on ? `${n} son${n > 1 ? 's' : ''} · ${remaining().toLowerCase()}` : 'Glisse un curseur pour régler un volume.'));
       choose.replaceChildren(icon('plus', 20), shown.size ? 'Ajouter ou retirer des sons' : 'Choisir des sons');
       dark.hidden = !on;
+      saved.paint();
       timer.replaceChildren(segmented(TIMERS.map(m => ({ value: m, label: timerLabel(m) })), store.settings.relaxMinuterie, m => {
         store.setSetting('relaxMinuterie', m);
         mixer.setTimer(m);
         update();
       }));
     }
+    const saved = presetsPanel(() => { buildRows(); update(); });
     buildRows();
     update();
 
@@ -241,6 +337,7 @@ export function relaxScreen(root, { signal }) {
         h('div', { class: 'mix-head' },
           toggle,
           h('div', {}, h('h2', { id: 'mix-title' }, 'Sons d’ambiance'), state)),
+        saved.el,
         rowsEl,
         choose,
         h('div', { class: 'mix-foot' },

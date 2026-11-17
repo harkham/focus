@@ -409,3 +409,27 @@ test('Sons : mélange nettoyé, volume progressif', () => {
   assert.ok(sons.levelGain(0.5) < 0.5); // le bas de la course reste fin
   assert.ok(sons.TIMERS.includes(0)); // « sans fin »
 });
+
+test('Sons : mélanges enregistrés (nom proposé, comparaison, ajout et nettoyage)', () => {
+  const { sameMix, mixName, addPreset, cleanPresets, MAX_PRESETS, PRESET_NAME_MAX } = sons;
+  assert.equal(mixName({ feu: 0.3, pluie: 0.8 }), 'Pluie et Feu de bois');
+  assert.equal(mixName({ pluie: 0.8, feu: 0.5, chat: 0.2 }), 'Pluie, Feu de bois et Chat');
+  assert.equal(mixName({ pluie: 0.8, feu: 0.5, chat: 0.2, vent: 0.1 }), 'Pluie, Feu de bois et 2 autres');
+  assert.equal(mixName({}), '');
+  assert.ok(sameMix({ pluie: 0.6, feu: 0.3 }, { feu: 0.31, pluie: 0.6, inconnu: 1 }));
+  assert.ok(!sameMix({ pluie: 0.6 }, { pluie: 0.6, feu: 0.3 }));
+  assert.ok(!sameMix({ pluie: 0.6 }, { pluie: 0.4 }));
+  // Même nom (casse ignorée) : le mélange est mis à jour, pas dupliqué.
+  let list = addPreset([], '  Orage  ', { pluie: 0.6, tonnerre: 0.4 }, 'a');
+  assert.deepEqual(list, [{ id: 'a', name: 'Orage', mix: { pluie: 0.6, tonnerre: 0.4 } }]);
+  list = addPreset(list, 'orage', { pluie: 1 }, 'b');
+  assert.deepEqual(list, [{ id: 'a', name: 'orage', mix: { pluie: 1 } }]);
+  assert.equal(addPreset([], '', { feu: 0.5 }, 'c')[0].name, 'Feu de bois');
+  assert.equal(addPreset([], 'x'.repeat(80), { feu: 0.5 }, 'd')[0].name.length, PRESET_NAME_MAX);
+  for (let i = 0; list.length < MAX_PRESETS; i++) list = addPreset(list, `M${i}`, { feu: 0.5 }, `id${i}`);
+  assert.equal(addPreset(list, 'De trop', { feu: 0.5 }, 'z').length, MAX_PRESETS);
+  // Données abîmées ou anciennes : on garde ce qui est utilisable.
+  assert.deepEqual(cleanPresets([{ id: 'a', name: '', mix: { chat: 2, inconnu: 1 } }, { id: 'b', name: 'Vide', mix: {} }, null, { name: 'Sans id', mix: { feu: 1 } }]),
+    [{ id: 'a', name: 'Chat', mix: { chat: 1 } }]);
+  assert.deepEqual(cleanPresets('rien'), []);
+});
