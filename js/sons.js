@@ -25,6 +25,7 @@ export const GROUPS = [
     rec('cascade', 'Cascade', 'Une chute d’eau continue', 'cascade', '#5ecbff'),
     rec('grenouilles', 'Grenouilles', 'Le chœur de l’étang', 'grenouille', '#8ee05a'),
     rec('sousleau', 'Sous l’eau', 'Le monde du silence', 'bulles', '#4aa8ff'),
+    rec('grotte', 'Grotte marine', 'La mer qui roule dans la roche', 'grotte', '#7fb2c9'),
   ] },
   { title: 'Nature', sounds: [
     rec('vent', 'Vent', 'Un vrai vent, ample et lent', 'vent', '#c9b8ff'),
@@ -47,6 +48,7 @@ export const GROUPS = [
     rec('bateau', 'Bateau', 'Dans la cabine d’un voilier', 'bateau', '#45c8e3'),
     rec('village', 'Village la nuit', 'Calme, quelques bruits lointains', 'home', '#74bcff'),
     rec('horloge', 'Horloge', 'Son tic-tac régulier', 'horloge', '#e8c48a'),
+    rec('bibliotheque', 'Bibliothèque', 'Le calme feutré des pages', 'livre', '#c9a27a'),
   ] },
   { title: 'Bruits', sounds: [
     calc('blanc', 'Bruit blanc', 'Un souffle clair, qui masque tout', '#fbeadb', 'white', 0.09),
@@ -57,10 +59,10 @@ export const GROUPS = [
 export const SOUNDS = GROUPS.flatMap(g => g.sounds);
 const BY_ID = Object.fromEntries(SOUNDS.map(s => [s.id, s]));
 export const FILES = SOUNDS.filter(s => s.file).map(s => s.file);
-export const FILES_MO = 58; // poids de tous les enregistrements (vérifié par les tests)
+export const FILES_MO = 67; // poids de tous les enregistrements (vérifié par les tests)
 
 // Auteurs des enregistrements, tous publiés sur freesound.org sauf mention contraire.
-export const CREDITS = 'Enregistrements de freesound.org : alex36917 (pluie, CC BY), Luftrum (vagues, CC BY), tim.kahn (pluie en forêt, CC BY), LG (avion, CC BY), unfa, richwise, pulswelle, jackmichaelking, gluckose, nicoproson, datapopstar2, UnderlinedDesigns, visionear, kvgarlic, squashy555, Defelozedd94, AstronautDown, Littleboot, WhiteNoiseSleeper, myLoop, JarredGibb, Kinoton, musicbrain, simous00, kyles, DBlover et photogtony (CC0). Tonnerre, feuillage, train et village : projet Moodist (licences Pixabay et CC0).';
+export const CREDITS = 'Enregistrements de freesound.org : alex36917 (pluie, CC BY), Luftrum (vagues, CC BY), tim.kahn (pluie en forêt, CC BY), LG (avion, CC BY), unfa, richwise, pulswelle, jackmichaelking, gluckose, nicoproson, datapopstar2, UnderlinedDesigns, visionear, kvgarlic, squashy555, Defelozedd94, AstronautDown, Littleboot, WhiteNoiseSleeper, myLoop, JarredGibb, Kinoton, musicbrain, simous00, kyles, DBlover, photogtony, Andy_Gardner et morosopher (CC0). Tonnerre, feuillage, train et village : projet Moodist (licences Pixabay et CC0).';
 
 const REC_GAIN = 1.8; // les enregistrements sont gravés bas (−28 LUFS) : on les remonte au niveau des bruits
 export const SOUNDS_CACHE = 'ambiance-sons-2'; // même cache que le service worker (sw.js)

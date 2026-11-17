@@ -1,6 +1,6 @@
 // Service worker : met toute l'app en cache pour qu'elle marche hors connexion.
 // À CHAQUE MISE À JOUR DU SITE : augmenter VERSION (sinon les appareils gardent l'ancienne).
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const CACHE = `focus-${VERSION}`;
 // Les sons d'ambiance sont gros : ils sont mis en cache à la première écoute, dans un cache à part
 // qui survit aux mises à jour (pas besoin de tout retélécharger à chaque version).

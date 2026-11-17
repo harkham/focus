@@ -62,6 +62,8 @@ const SOUNDS = [
   ['fs/jungle.ogg', 'jungle', 89.5, 8, 0, 188], // kyles, 450536
   ['fs/blizzard.ogg', 'blizzard', 111, 8, -2, 188], // DBlover, 505999
   ['fs/avion.ogg', 'avion', 53, 8, -4, 188], // LG, 69866 (CC BY 4.0)
+  ['fs/grotte.ogg', 'grotte', 88, 8, 0, 188], // Andy_Gardner, 196713
+  ['fs/bibliotheque.ogg', 'bibliotheque', 67.5, 8, -6, 188], // morosopher, 173344
   // Horloge : la boucle fait un nombre entier de tic-tac (180,145 s, mesuré), le fondu tient entre deux tics.
   ['fs/horloge.ogg', 'horloge', 293.038, 0.3, 0, 180.445], // photogtony, 242008
 ];
